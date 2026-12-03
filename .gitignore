@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.nbi
+*.nbc
+
+# Reference sources (GPL mgcv tarball, read-only porting reference)
+reference/
+
+# Local scratch / benchmark outputs
+benchmarks/out/
+*.Rhistory
+.RData
+
+# Visual Studio cache/options directory
+.vs/

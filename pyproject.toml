@@ -1,0 +1,68 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "purepymgcv"
+dynamic = ["version"]
+description = "Pure-Python port of R's mgcv: generalized additive models with automatic smoothness estimation"
+readme = "README.md"
+license = "GPL-2.0-or-later"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.11"
+authors = [{ name = "PurePyMGCV contributors" }]
+keywords = [
+  "gam", "mgcv", "generalized additive models", "smoothing", "splines",
+  "penalized regression", "REML", "big data",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Scientific/Engineering :: Mathematics",
+]
+dependencies = [
+  "numpy>=2.0",
+  "scipy>=1.16",  # LAPACK wrappers dstevd (1.16) and dtrcon (1.15)
+  "numba>=0.60",
+  "pandas>=2.2",
+  "threadpoolctl>=3.8",
+]
+
+[project.optional-dependencies]
+plot = ["matplotlib>=3.8"]
+dev = ["pytest>=8", "pytest-xdist>=3.5", "ruff>=0.6", "matplotlib>=3.8"]
+
+[tool.hatch.version]
+path = "src/purepymgcv/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/purepymgcv"]
+
+[tool.hatch.build.targets.sdist]
+exclude = ["reference", "benchmarks/out"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not bench'"
+markers = [
+  "parity: compares against R mgcv 1.9-5 reference fixtures",
+  "slow: long-running tests",
+  "bench: benchmarks (excluded by default)",
+]
+filterwarnings = ["error::numba.NumbaPerformanceWarning"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["reference"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "NPY"]
+# Ported numerics keep mgcv's short math names (l, I, O) and long formulas.
+ignore = ["E741", "E501", "B028"]

@@ -1,0 +1,25 @@
+PurePyMGCV
+==========
+
+PurePyMGCV is a Python port of the R package mgcv ("Mixed GAM Computation
+Vehicle with Automatic Smoothness Estimation"), version 1.9-5.
+
+mgcv is Copyright (C) 2000-2026 Simon N. Wood and is distributed under the
+GNU General Public License, version 2 or (at your option) any later version.
+
+The algorithms, numerical methods and much of the structure of this package
+are translated from the mgcv R and C sources. Each module states which mgcv
+source file(s) and function(s) it ports.
+
+PurePyMGCV is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 2 of the License, or (at your option) any later
+version. See the LICENSE file for the full text of the GPL version 2.
+
+This program is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.
+
+Some numerical routines reproduce behaviour of R itself (the Mersenne-Twister
+RNG seeding and sample(), and LINPACK dqrdc2 as used by R's qr()), from
+R (GPL-2 | GPL-3), Copyright (C) The R Core Team.
