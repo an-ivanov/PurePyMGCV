@@ -72,7 +72,7 @@ patched build. Compiled 2026-12-04.</p>
 <div class="card">
 <h2>Summary</h2>
 <table><thead><tr><th>#</th><th>Issue</th><th>Severity</th><th>Fix</th><th>PurePyMGCV</th></tr></thead>
-<tbody><tr><td class="num">01</td><td><a href="#issue-01">Discrete bam(): wrong fit when a smooth follows a tensor term with identifiability deletions</a></td><td><span class="sev sev-critical">Critical</span></td><td><a href="patches/01-discrete-bam-coef-index.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr><tr><td class="num">02</td><td><a href="#issue-02">bam(): "incorrect number of dimensions" for nested smooths such as s(x0) + s(x1) + te(x0, x1)</a></td><td><span class="sev sev-high">High</span></td><td><a href="patches/02-bam-nested-smooths.diff">patch</a></td><td><span class="port port-unaffected">Not affected</span></td></tr><tr><td class="num">03</td><td><a href="#issue-03">bam(family = tw(theta = p)): scale fixed at (p - a)/(b - p), whatever the data</a></td><td><span class="sev sev-high">High</span></td><td><a href="patches/03-bam-tw-fixed-p-scale.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr><tr><td class="num">05</td><td><a href="#issue-05">cnorm, bcg, clog: AIC (and logLik, anova Chisq tests) barely reflect the fit</a></td><td><span class="sev sev-high">High</span></td><td><a href="patches/05-censored-aic.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr><tr><td class="num">06</td><td><a href="#issue-06">clog: fits to data with a scale well above 1 fail or give deviances of 1e15 and more</a></td><td><span class="sev sev-high">High</span></td><td><a href="patches/06-clog-log1pexp.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr><tr><td class="num">16</td><td><a href="#issue-16">cpois: bam() (not discrete) does not converge for counts with zeros; gam()'s edf and standard errors are off</a></td><td><span class="sev sev-high">High</span></td><td><a href="patches/16-cpois-fisher-weights.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr><tr><td class="num">04</td><td><a href="#issue-04">bcg with fixed theta: three stored values, gam() fails</a></td><td><span class="sev sev-medium">Medium</span></td><td><a href="patches/04-bcg-fixed-theta.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr><tr><td class="num">07</td><td><a href="#issue-07">cpois: prior weights have no effect</a></td><td><span class="sev sev-medium">Medium</span></td><td><a href="patches/07-cpois-weights.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr><tr><td class="num">08</td><td><a href="#issue-08">bam() (chunked, fREML): step halving decided with a meaningless penalty for tensor terms</a></td><td><span class="sev sev-medium">Medium</span></td><td><a href="patches/08-bam-step-check.diff">patch</a></td><td><span class="port port-replicated">Same as mgcv (replicated)</span></td></tr><tr><td class="num">09</td><td><a href="#issue-09">ML: gdi2/MLpenalty1 gradient disagrees with the ML score when a weight is 0</a></td><td><span class="sev sev-medium">Medium</span></td><td><a href="patches/09-ml-zero-weight-gradient.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr><tr><td class="num">13</td><td><a href="#issue-13">fs smooths: different fits with 1, 2 or 24 BLAS threads</a></td><td><span class="sev sev-medium">Medium</span></td><td>&mdash;</td><td><span class="port port-na">Not applicable</span></td></tr><tr><td class="num">10</td><td><a href="#issue-10">bam() with nb, cnorm, ...: t/F tests and one more logLik df than gam()</a></td><td><span class="sev sev-low">Low</span></td><td><a href="patches/10-bam-known-scale.diff">patch</a></td><td><span class="port port-replicated">Same as mgcv (replicated)</span></td></tr><tr><td class="num">11</td><td><a href="#issue-11">bam(): working residuals are deviance residuals (also in partial residual plots)</a></td><td><span class="sev sev-low">Low</span></td><td><a href="patches/11-bam-working-residuals.diff">patch</a></td><td><span class="port port-replicated">Same as mgcv (replicated)</span></td></tr><tr><td class="num">12</td><td><a href="#issue-12">cnorm, bcg: negative theta used as the initial log sd itself</a></td><td><span class="sev sev-low">Low</span></td><td><a href="patches/12-cnorm-bcg-start-values.diff">patch</a></td><td><span class="port port-replicated">Same as mgcv (replicated)</span></td></tr><tr><td class="num">14</td><td><a href="#issue-14">bam(cluster = ...): censored responses rely on $ partial matching</a></td><td><span class="sev sev-low">Low</span></td><td><a href="patches/14-qr-up-subsety.diff">patch</a></td><td><span class="port port-na">Not applicable</span></td></tr><tr><td class="num">15</td><td><a href="#issue-15">bam(): documented object$scale holds TRUE instead of the scale</a></td><td><span class="sev sev-low">Low</span></td><td><a href="patches/15-bam-scale-element.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr></tbody></table>
+<tbody><tr><td class="num">01</td><td><a href="#issue-01">Discrete bam(): wrong fit when a smooth follows a tensor term with identifiability deletions</a></td><td><span class="sev sev-critical">Critical</span></td><td><a href="patches/01-discrete-bam-coef-index.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr><tr><td class="num">02</td><td><a href="#issue-02">bam(): "incorrect number of dimensions" for nested smooths such as s(x0) + s(x1) + te(x0, x1)</a></td><td><span class="sev sev-high">High</span></td><td><a href="patches/02-bam-nested-smooths.diff">patch</a></td><td><span class="port port-unaffected">Not affected</span></td></tr><tr><td class="num">03</td><td><a href="#issue-03">bam(family = tw(theta = p)): scale fixed at (p - a)/(b - p), whatever the data</a></td><td><span class="sev sev-high">High</span></td><td><a href="patches/03-bam-tw-fixed-p-scale.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr><tr><td class="num">05</td><td><a href="#issue-05">cnorm, bcg, clog: AIC (and logLik, anova Chisq tests) barely reflect the fit</a></td><td><span class="sev sev-high">High</span></td><td><a href="patches/05-censored-aic.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr><tr><td class="num">06</td><td><a href="#issue-06">clog: fits to data with a scale well above 1 fail or give deviances of 1e15 and more</a></td><td><span class="sev sev-high">High</span></td><td><a href="patches/06-clog-log1pexp.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr><tr><td class="num">16</td><td><a href="#issue-16">cpois: bam() (not discrete) does not converge for counts with zeros; gam()'s edf and standard errors are off</a></td><td><span class="sev sev-high">High</span></td><td><a href="patches/16-cpois-fisher-weights.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr><tr><td class="num">04</td><td><a href="#issue-04">bcg with fixed theta: three stored values, gam() fails</a></td><td><span class="sev sev-medium">Medium</span></td><td><a href="patches/04-bcg-fixed-theta.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr><tr><td class="num">07</td><td><a href="#issue-07">cpois: prior weights have no effect</a></td><td><span class="sev sev-medium">Medium</span></td><td><a href="patches/07-cpois-weights.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr><tr><td class="num">08</td><td><a href="#issue-08">bam() (chunked, fREML): step halving decided with a meaningless penalty for tensor terms</a></td><td><span class="sev sev-medium">Medium</span></td><td><a href="patches/08-bam-step-check.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr><tr><td class="num">09</td><td><a href="#issue-09">ML: gdi2/MLpenalty1 gradient disagrees with the ML score when a weight is 0</a></td><td><span class="sev sev-medium">Medium</span></td><td><a href="patches/09-ml-zero-weight-gradient.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr><tr><td class="num">13</td><td><a href="#issue-13">fs smooths: different fits with 1, 2 or 24 BLAS threads</a></td><td><span class="sev sev-medium">Medium</span></td><td>&mdash;</td><td><span class="port port-na">Not applicable</span></td></tr><tr><td class="num">10</td><td><a href="#issue-10">bam() with nb, cnorm, ...: t/F tests; logLik 1 too high, with one more df</a></td><td><span class="sev sev-low">Low</span></td><td><a href="patches/10-bam-known-scale.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr><tr><td class="num">11</td><td><a href="#issue-11">bam(): working residuals are deviance residuals (also in partial residual plots)</a></td><td><span class="sev sev-low">Low</span></td><td><a href="patches/11-bam-working-residuals.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr><tr><td class="num">12</td><td><a href="#issue-12">cnorm, bcg: negative theta used as the initial log sd itself</a></td><td><span class="sev sev-low">Low</span></td><td><a href="patches/12-cnorm-bcg-start-values.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr><tr><td class="num">14</td><td><a href="#issue-14">bam(cluster = ...): censored responses rely on $ partial matching</a></td><td><span class="sev sev-low">Low</span></td><td><a href="patches/14-qr-up-subsety.diff">patch</a></td><td><span class="port port-na">Not applicable</span></td></tr><tr><td class="num">15</td><td><a href="#issue-15">bam(): documented object$scale holds TRUE instead of the scale</a></td><td><span class="sev sev-low">Low</span></td><td><a href="patches/15-bam-scale-element.diff">patch</a></td><td><span class="port port-fixed">Fixed (deliberate deviation)</span></td></tr></tbody></table>
 <p class="note">Severity: <b>critical</b> silently wrong fits for common models; <b>high</b> wrong results
 or errors for documented uses; <b>medium</b> wrong results in narrower cases, or irreproducible results;
 <b>low</b> inconsistencies and fragile code. Numbers refer to the files under <code>examples/</code> and
@@ -98,13 +98,15 @@ of cpois's <code>Dd</code>, so use the combined diff to apply both.</li>
 <li><b>Checks of the patches:</b> they apply to the pristine sources alone and together; on the patched build every example
 gives the expected output (shown under each issue). All 14 fixture scripts of PurePyMGCV's test suite were also rerun
 with the patched mgcv (16 result files): every value is identical to stock mgcv's except those the patches are meant to
-change: bam() fits of extended families (issues 10 and 11: test statistics, logLik df, working residuals, and "UBRE"
-instead of "GCV" as the method name of an nb GCV.Cp fit), one chunked tensor fit (08: 11 iterations instead of 16, the
-same optimum), the cnorm and bcg fits started from a negative theta (12), one ML fit (09), and two values the scripts
-deliberately record from stock mgcv (03, 05). gam() fits of other families, smooth constructors, fast REML, magic and
-the discrete kernels are unchanged. PurePyMGCV, an independent implementation, agrees with the patched mgcv to about
-1e-11 or better on issues 01, 02, 06, 07, 09 and 16. (Its censored-family fixture script applies the fixes of
-04 to 07 and 16 to stock mgcv itself; on the patched build its values change only through the other patches.)</li>
+change: bam() fits of extended families (issues 10 and 11: test statistics, logLik and its df, working residuals, and
+"UBRE" instead of "GCV" as the method name of an nb GCV.Cp fit), one chunked tensor fit (08: 11 iterations instead of
+16, the same optimum), the cnorm and bcg fits started from a negative theta (12), one ML fit (09), and two values the
+scripts deliberately record from stock mgcv (03, 05). gam() fits of other families, smooth constructors, fast REML,
+magic and the discrete kernels are unchanged. PurePyMGCV, an independent implementation, makes every fix that applies
+to it (02 never affected it; 13 and 14 do not apply), and agrees with the patched mgcv to about 1e-10 or better on
+issues 01, 02, 06 to 12 and 16. (Its fixture scripts now apply the fixes of 03 to 08, 10 to 12 and 16 to stock mgcv themselves, by editing
+mgcv's R functions, and skip each edit when mgcv already has it: on the patched build their values change only through
+patch 09, which is in C, and in the values recorded from stock mgcv.)</li>
 </ul>
 </div>
 
@@ -1944,7 +1946,7 @@ max |coef(cpois, weights 2) - coef(cpois, data twice)|: 6.661338e-15</code></pre
 <section class="issue sev-border-medium" id="issue-08">
 <h2><span class="idnum">08</span> bam(): the step-halving check computes the penalty in the wrong parameterization</h2>
 <p class="meta"><span class="sev sev-medium">Medium</span>
-<span class="port port-replicated">PurePyMGCV: Same as mgcv (replicated)</span></p>
+<span class="port port-fixed">PurePyMGCV: Fixed (deliberate deviation)</span></p>
 <p class="effect"><b>Effect.</b> Non-Gaussian chunked bam() fits with multi-penalty blocks (tensors) halve good steps and may accept bad ones: slower or unreliable convergence, and results that depend on rounding.</p>
 <div class="where"><b>Where</b> (mgcv 1.9-5 sources)<ul><li>R/bam.r, bgam.fit(): line 1176 <code>pcoef &lt;- fit$beta</code>, line 1178 <code>Sl.Sb(um$Sl, ..., pcoef)</code>, line 1205 <code>pcoef0 &lt;- ... fit$beta ...</code></li></ul></div>
 <h3>What happens</h3>
@@ -2077,7 +2079,7 @@ y ~ fac + s(x0) + s(x1) + s(x2, by = fac) + s(x3), nb(): one penalty per block
 EXPECTED: the two columns agree (as for single-penalty blocks, and for tensors whenever
  fast REML's stabilizing rotation of the tensor block happens to be the identity)
 iterations: 11 9 9</code></pre></details>
-<h3>PurePyMGCV</h3><p>PurePyMGCV follows mgcv here, so chunked fits with tensor terms agree with mgcv's only to about 1e-6 (the rotation's basis of repeated eigenvalues differs at rounding level); see its README.</p>
+<h3>PurePyMGCV</h3><p>PurePyMGCV maps the coefficients back as the patch does (deliberate deviation); its parity tests use mgcv patched likewise. On the example data its nb and poisson fits take the patched mgcv's 11 and 9 iterations and agree with it to 1e-13. (While it followed mgcv here, its chunked fits with tensor terms agreed with mgcv's only to about 1e-6: the rotation's basis of repeated eigenvalues differs at rounding level, and with it the steps taken.)</p>
 <details class="bugreport"><summary>Bug report text (ready to send)</summary>
 <div class="copywrap"><button class="copy" data-target="report08">Copy</button><pre class="report" id="report08"><code>Subject: mgcv 1.9-5: bam(): the step-halving check computes the penalty in the wrong parameterization
 
@@ -2528,26 +2530,31 @@ smoothing parameters: 2.097 2.768 0.199 3.991   fREML score: 40085.80117   edf: 
 <section class="issue sev-border-low" id="issue-10">
 <h2><span class="idnum">10</span> bam() treats the scale of extended families as estimated (nb, cnorm, cpois, ...)</h2>
 <p class="meta"><span class="sev sev-low">Low</span>
-<span class="port port-replicated">PurePyMGCV: Same as mgcv (replicated)</span></p>
-<p class="effect"><b>Effect.</b> summary() uses t and F tests where gam() uses z and chi-squared ones; logLik() and AIC() count a scale parameter; GCV.Cp fits are labelled GCV rather than UBRE.</p>
+<span class="port port-fixed">PurePyMGCV: Fixed (deliberate deviation)</span></p>
+<p class="effect"><b>Effect.</b> summary() and anova() use t and F tests where gam() uses z and chi-squared ones; logLik() is 1 too high, with one more df (AIC() is unchanged: the two cancel); GCV.Cp fits are labelled GCV rather than UBRE.</p>
 <div class="where"><b>Where</b> (mgcv 1.9-5 sources)<ul><li>R/bam.r, bam(): line 2227 <code>if (scale==0) { if (family$family %in% c("poisson","binomial")) scale &lt;- 1 else scale &lt;- -1}</code>; line 2743</li></ul></div>
 <h3>What happens</h3>
 <p>The fit itself uses the family's own scale (1 for these families), but bam()'s scale argument stays -1
 for every family other than poisson and binomial, so the returned object says
 <code>scale.estimated = TRUE</code>. Inference then differs from gam()'s for the same family: t and F instead
-of z and chi-squared tests, and one more degree of freedom in logLik() (AIC 2 higher).</p>
+of z and chi-squared tests in summary() and anova(). logLik.gam() adds the scale parameter to its value as well
+as to its df (it assumes the family's aic counted it, as gaussian()'s does), so logLik() is 1 higher than the
+log likelihood computed directly, with one more degree of freedom; AIC() is unchanged, as the two cancel.</p>
 <h3>Example</h3>
 <p><a href="examples/10_bam_scale_estimated.R">examples/10_bam_scale_estimated.R</a>; output with mgcv 1.9-5:</p>
 <pre class="code out"><code>scale.estimated:            gam FALSE    bam TRUE 
 summary p.table test columns: gam z value Pr(&gt;|z|)    bam t value Pr(&gt;|t|) 
 logLik df:                  gam 6.345639    bam 7.407441 
   bam's df - (sum(edf2) + n.theta): 1 
+logLik - log likelihood:    gam 0    bam 1 
+AIC:                        gam 1201.419    bam 1201.432 
 scale: gam 1    bam TRUE 
 EXPECTED: as gam(): scale known (1), z / Chi.sq tests, no scale parameter in the df</code></pre>
 <details><summary>Example script</summary><pre class="code r"><code>## Issue 10: bam() marks the scale as estimated for extended families whose scale is known
 ## (nb, cnorm, cpois, ...): its own scale argument is -1 unless the family is poisson or
 ## binomial. summary() then uses t and F tests where gam() uses z and chi-squared ones, and
-## logLik() counts a scale parameter. (b$scale is TRUE: issue 15.)
+## logLik() counts a scale parameter, in its value as well as its df (AIC() is unchanged:
+## the two cancel). (b$scale is TRUE: issue 15.)
 ## Run: OPENBLAS_NUM_THREADS=1 Rscript 10_bam_scale_estimated.R
 suppressMessages(library(mgcv))
 cat("mgcv", format(packageVersion("mgcv")), "\n\n")
@@ -2564,6 +2571,10 @@ cat("summary p.table test columns: gam", colnames(summary(g)$p.table)[3:4],
     "   bam", colnames(summary(b)$p.table)[3:4], "\n")
 cat("logLik df:                  gam", format(attr(logLik(g), "df")), "   bam", format(attr(logLik(b), "df")), "\n")
 cat("  bam's df - (sum(edf2) + n.theta):", format(attr(logLik(b), "df") - (sum(b$edf2) + b$family$n.theta)), "\n")
+llnb &lt;- function(m) sum(dnbinom(dat$y, size = m$family$getTheta(TRUE), mu = fitted(m), log = TRUE))
+cat("logLik - log likelihood:    gam", format(round(as.numeric(logLik(g)) - llnb(g), 8)),
+    "   bam", format(round(as.numeric(logLik(b)) - llnb(b), 8)), "\n")
+cat("AIC:                        gam", format(AIC(g)), "   bam", format(AIC(b)), "\n")
 cat("scale: gam", format(g$scale), "   bam", format(b$scale), "\n")
 cat("EXPECTED: as gam(): scale known (1), z / Chi.sq tests, no scale parameter in the df\n")</code></pre></details>
 <h3>Fix</h3><p>Treat extended families that have no <code>scale</code> element as having a known scale.</p>
@@ -2582,20 +2593,23 @@ cat("EXPECTED: as gam(): scale known (1), z / Chi.sq tests, no scale parameter i
 summary p.table test columns: gam z value Pr(&gt;|z|)    bam z value Pr(&gt;|z|) 
 logLik df:                  gam 6.345639    bam 6.407441 
   bam's df - (sum(edf2) + n.theta): 0 
+logLik - log likelihood:    gam 0    bam 0 
+AIC:                        gam 1201.419    bam 1201.432 
 scale: gam 1    bam 1 
 EXPECTED: as gam(): scale known (1), z / Chi.sq tests, no scale parameter in the df</code></pre></details>
-<h3>PurePyMGCV</h3><p>PurePyMGCV copies mgcv, so bam() summaries match R's.</p>
+<h3>PurePyMGCV</h3><p>PurePyMGCV treats the scale as known, as the patch does (deliberate deviation); its parity tests use mgcv patched likewise. On the example its logLik, df and AIC agree with the patched mgcv to 1e-14, and the summary tables of its bam() fits of extended families agree to 1e-10.</p>
 <details class="bugreport"><summary>Bug report text (ready to send)</summary>
 <div class="copywrap"><button class="copy" data-target="report10">Copy</button><pre class="report" id="report10"><code>Subject: mgcv 1.9-5: bam() treats the scale of extended families as estimated (nb, cnorm, cpois, ...)
 
-bam() reports scale.estimated = TRUE for extended families whose scale is known (nb, cnorm, cpois, ...), because bam()'s own scale is -1 for every family other than poisson and binomial (bam.r line 2227). The fit uses scale 1, but summary() then uses t and F tests where gam() uses z and chi-squared tests, and logLik() counts an extra parameter.
+bam() reports scale.estimated = TRUE for extended families whose scale is known (nb, cnorm, cpois, ...), because bam()'s own scale is -1 for every family other than poisson and binomial (bam.r line 2227). The fit uses scale 1, but summary() then uses t and F tests where gam() uses z and chi-squared tests, and logLik() counts an extra parameter: its value is 1 higher than the log likelihood computed directly, and its df 1 larger (AIC() is unchanged, as the two cancel).
 
 Reproducible example (10_bam_scale_estimated.R):
 
 ## Issue 10: bam() marks the scale as estimated for extended families whose scale is known
 ## (nb, cnorm, cpois, ...): its own scale argument is -1 unless the family is poisson or
 ## binomial. summary() then uses t and F tests where gam() uses z and chi-squared ones, and
-## logLik() counts a scale parameter. (b$scale is TRUE: issue 15.)
+## logLik() counts a scale parameter, in its value as well as its df (AIC() is unchanged:
+## the two cancel). (b$scale is TRUE: issue 15.)
 ## Run: OPENBLAS_NUM_THREADS=1 Rscript 10_bam_scale_estimated.R
 suppressMessages(library(mgcv))
 cat("mgcv", format(packageVersion("mgcv")), "\n\n")
@@ -2612,6 +2626,10 @@ cat("summary p.table test columns: gam", colnames(summary(g)$p.table)[3:4],
     "   bam", colnames(summary(b)$p.table)[3:4], "\n")
 cat("logLik df:                  gam", format(attr(logLik(g), "df")), "   bam", format(attr(logLik(b), "df")), "\n")
 cat("  bam's df - (sum(edf2) + n.theta):", format(attr(logLik(b), "df") - (sum(b$edf2) + b$family$n.theta)), "\n")
+llnb &lt;- function(m) sum(dnbinom(dat$y, size = m$family$getTheta(TRUE), mu = fitted(m), log = TRUE))
+cat("logLik - log likelihood:    gam", format(round(as.numeric(logLik(g)) - llnb(g), 8)),
+    "   bam", format(round(as.numeric(logLik(b)) - llnb(b), 8)), "\n")
+cat("AIC:                        gam", format(AIC(g)), "   bam", format(AIC(b)), "\n")
 cat("scale: gam", format(g$scale), "   bam", format(b$scale), "\n")
 cat("EXPECTED: as gam(): scale known (1), z / Chi.sq tests, no scale parameter in the df\n")
 
@@ -2623,6 +2641,8 @@ scale.estimated:            gam FALSE    bam TRUE
 summary p.table test columns: gam z value Pr(&gt;|z|)    bam t value Pr(&gt;|t|) 
 logLik df:                  gam 6.345639    bam 7.407441 
   bam's df - (sum(edf2) + n.theta): 1 
+logLik - log likelihood:    gam 0    bam 1 
+AIC:                        gam 1201.419    bam 1201.432 
 scale: gam 1    bam TRUE 
 EXPECTED: as gam(): scale known (1), z / Chi.sq tests, no scale parameter in the df
 
@@ -2647,13 +2667,15 @@ scale.estimated:            gam FALSE    bam FALSE
 summary p.table test columns: gam z value Pr(&gt;|z|)    bam z value Pr(&gt;|z|) 
 logLik df:                  gam 6.345639    bam 6.407441 
   bam's df - (sum(edf2) + n.theta): 0 
+logLik - log likelihood:    gam 0    bam 0 
+AIC:                        gam 1201.419    bam 1201.432 
 scale: gam 1    bam 1 
 EXPECTED: as gam(): scale known (1), z / Chi.sq tests, no scale parameter in the df</code></pre></div></details>
 </section>
 <section class="issue sev-border-low" id="issue-11">
 <h2><span class="idnum">11</span> residuals(b, "working") returns deviance residuals for bam() fits</h2>
 <p class="meta"><span class="sev sev-low">Low</span>
-<span class="port port-replicated">PurePyMGCV: Same as mgcv (replicated)</span></p>
+<span class="port port-fixed">PurePyMGCV: Fixed (deliberate deviation)</span></p>
 <p class="effect"><b>Effect.</b> residuals(b, "working") and plot(b, residuals = TRUE) use deviance residuals for bam() fits but working residuals for gam() fits.</p>
 <div class="where"><b>Where</b> (mgcv 1.9-5 sources)<ul><li>R/bam.r, bam(): lines 2807&ndash;2811 (<code>object$residuals</code>)</li></ul></div>
 <h3>What happens</h3>
@@ -2711,7 +2733,7 @@ cat("EXPECTED: working residuals (y - mu) g'(mu) for bam() fits too\n")</code></
 bam: max |residuals(b, 'working') - (y - mu) g'(mu)|: 0 
 bam: max |residuals(b, 'working') - residuals(b, 'deviance')|: 1.563311 
 EXPECTED: working residuals (y - mu) g'(mu) for bam() fits too</code></pre></details>
-<h3>PurePyMGCV</h3><p>PurePyMGCV copies mgcv, so its bam() fits' working residuals and plots match R's.</p>
+<h3>PurePyMGCV</h3><p>PurePyMGCV stores working residuals as the patch does (deliberate deviation); its parity tests use mgcv patched likewise, and the working residuals of its bam() fits, extended families included, agree with the patched mgcv's to 3e-11 or better.</p>
 <details class="bugreport"><summary>Bug report text (ready to send)</summary>
 <div class="copywrap"><button class="copy" data-target="report11">Copy</button><pre class="report" id="report11"><code>Subject: mgcv 1.9-5: residuals(b, "working") returns deviance residuals for bam() fits
 
@@ -2783,7 +2805,7 @@ EXPECTED: working residuals (y - mu) g'(mu) for bam() fits too</code></pre></div
 <section class="issue sev-border-low" id="issue-12">
 <h2><span class="idnum">12</span> cnorm() and bcg(): a negative theta is not used as documented</h2>
 <p class="meta"><span class="sev sev-low">Low</span>
-<span class="port port-replicated">PurePyMGCV: Same as mgcv (replicated)</span></p>
+<span class="port port-fixed">PurePyMGCV: Fixed (deliberate deviation)</span></p>
 <p class="effect"><b>Effect.</b> Different starting value than documented (the fit converges to the same optimum).</p>
 <div class="where"><b>Where</b> (mgcv 1.9-5 sources)<ul><li>R/efam.r, cnorm(): lines 746&ndash;748</li><li>R/efam.r, bcg(): lines 1491&ndash;1493</li></ul></div>
 <h3>What happens</h3>
@@ -2832,7 +2854,7 @@ cat("clog(theta = -2)$getTheta():     ", format(clog(theta = -2)$getTheta()), " 
          n.theta &lt;- 0 ## signal that there are no theta parameters to estimate</code></pre></details><details open><summary>Output with the patch</summary><pre class="code out patched"><code>cnorm(theta = -2)$getTheta():     0.6931472    documented: 0.6931472 
 bcg(theta = c(1, -2))$getTheta(): 1.0000000 0.6931472    documented: 1.0000000 0.6931472 
 clog(theta = -2)$getTheta():      0.6931472    documented: 0.6931472</code></pre></details>
-<h3>PurePyMGCV</h3><p>PurePyMGCV copies mgcv, so its iterations follow mgcv's.</p>
+<h3>PurePyMGCV</h3><p>PurePyMGCV transforms a negative theta as documented (deliberate deviation); its parity tests use mgcv patched likewise: its cnorm(theta = -3) and bcg(theta = c(0.5, -3)) fits take the patched mgcv's iterations and agree with it to 2e-10.</p>
 <details class="bugreport"><summary>Bug report text (ready to send)</summary>
 <div class="copywrap"><button class="copy" data-target="report12">Copy</button><pre class="report" id="report12"><code>Subject: mgcv 1.9-5: cnorm() and bcg(): a negative theta is not used as documented
 

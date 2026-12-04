@@ -91,10 +91,13 @@ Dotted mgcv names become underscores (`se.fit` -> `se_fit`, `fitted.values` ->
   likelihoods are ported too. Fixed or starting values are given as in mgcv, e.g.
   `mg.nb(theta=3)` or `mg.tw(theta=-1.5)`; the fitted values are in `b.family.get_theta()`
   (`get_theta(trans=True)` on the original scale). In `bam()` (both modes) they are
-  estimated between the coefficient updates, as mgcv does (`estimate.theta`). One
-  deliberate difference: with a fixed Tweedie p, mgcv 1.9-5's `bam()` never estimates the
+  estimated between the coefficient updates, as mgcv does (`estimate.theta`). Two
+  deliberate differences in `bam()`: with a fixed Tweedie p, mgcv 1.9-5 never estimates the
   scale but sets it to (p - a)/(b - p) (it reads p's parameter where the scale estimate
-  is); PurePyMGCV estimates it, as mgcv does when p is estimated.
+  is); PurePyMGCV estimates it, as mgcv does when p is estimated. And the scale of the
+  other families (and of the censored ones below) is known, as in `gam()`: mgcv 1.9-5's
+  `bam()` treats it as estimated, so its summaries use t and F tests instead of z and
+  chi-squared ones, and its `logLik` is 1 too high, with one more degree of freedom.
 * Censored response families, in `gam()` and `bam()`: `cnorm` (censored normal: Tobit
   regression, log-normal AFT models, rounded data), `clog` (censored logistic), `cpois`
   (censored Poisson) and `bcg` (Box-Cox transformed Gaussian). The response has two
@@ -102,7 +105,7 @@ Dotted mgcv names become underscores (`se.fit` -> `se_fit`, `fitted.values` ->
   uncensored, `-Inf` left censored at `y` (`bcg`: 0), `Inf` right censored at `y`, and any
   other value is the other end of the interval holding the observation. The fitted
   object's `y` is the first column, with the second as `b.y.censor` (mgcv's
-  `attr(y, "censor")`). Five deliberate differences from mgcv 1.9-5. The AIC is -2 log
+  `attr(y, "censor")`). Six deliberate differences from mgcv 1.9-5. The AIC is -2 log
   likelihood: mgcv's `cnorm` and `bcg` AICs leave out the log standard deviation of the
   uncensored observations, and `clog`'s does not depend on the fitted values, so their
   `logLik`, `AIC()`, likelihood ratio tests in `anova` and the score `bam()` reports
@@ -111,9 +114,11 @@ Dotted mgcv names become underscores (`se.fit` -> `se_fit`, `fitted.values` ->
   uses the prior weights, which mgcv's ignores, and gives zero counts their expected
   Fisher weights: mgcv's are 0, so its `bam()` without `discrete` leaves the zeros out and
   does not converge, and its `gam()` edf and standard errors leave out their information.
-  And `clog` computes log(1 + e^x) correctly
-  for every x: mgcv 1.9-5 returns e^x for 33.3 < x <= 37, so its fits to data whose scale
-  is well above 1 fail or return deviances of 1e15 and more.
+  `clog` computes log(1 + e^x) correctly for every x: mgcv 1.9-5 returns e^x for
+  33.3 < x <= 37, so its fits to data whose scale is well above 1 fail or return deviances
+  of 1e15 and more. And a negative theta given to `cnorm` (sigma, to `bcg`) starts the
+  estimation at the standard deviation -theta, as mgcv documents; mgcv 1.9-5 starts at log
+  standard deviation theta.
 * With `method="ML"`, while some working weight is exactly 0 (for example a censored point
   far in the tail), mgcv 1.9-5 computes the gradient of the ML score wrongly (in
   `MLpenalty1`), so its smoothing parameter search takes wrong steps; PurePyMGCV computes it
@@ -125,7 +130,14 @@ Dotted mgcv names become underscores (`se.fit` -> `se_fit`, `fitted.values` ->
   `residuals`, `logLik`/`AIC`/`BIC`, `vcov`, `plot` (1-D, 2-D, random effects).
 * `bam()`: chunked QR fitting with `fREML`, `GCV.Cp`, `REML`, `ML`; AR1 errors (`rho`,
   `AR_start`); `discrete=True` covariate discretization with multithreaded kernels; the
-  extended and censored families above.
+  extended and censored families above. Two more deliberate differences from mgcv 1.9-5.
+  `b.residuals("working")` and partial residual plots (`b.plot(residuals=True)`) use
+  working residuals, as for `gam()` fits; mgcv's `bam()` gives deviance residuals. And
+  without `discrete`, a non-Gaussian fit halves a coefficient step when its penalized
+  deviance rises: mgcv computes that penalty from coefficients and penalty matrices in
+  different parameterizations, which for tensor terms gives meaningless values, so its
+  steps are halved at random and depend on rounding; PurePyMGCV computes the actual
+  penalty.
 
 ## Performance
 
@@ -241,12 +253,6 @@ number of BLAS threads, in R as much as here:
   can change. For one test model (a discrete `bam()` with `s(x0, g, bs = "fs")`), R's own
   smoothing parameters were (2.1, 2.8, 0.20, 4.0) with OpenBLAS's default of 24 threads,
   (2.1, 0.19, 93, 4.0) with 2 threads, and (2.1, 2.8e5, 0.19, 4.0) with 1.
-* Chunked `bam()` with a non-Gaussian family halves a coefficient step when the penalized
-  deviance rises. mgcv computes that penalty from coefficients in one parameterization
-  and penalty matrices in another; the two agree for smooths with one penalty, but for
-  several penalties (`te`) the result depends on an eigenbasis of repeated eigenvalues,
-  i.e. on rounding. Such fits can take different steps from R's and then agree with them
-  to the iteration's convergence tolerance (about 1e-6) rather than to rounding.
 
 PurePyMGCV therefore matches R run with `OPENBLAS_NUM_THREADS=1`, which is how the parity
 fixtures are generated. A different CPU architecture can still change BLAS rounding.
@@ -255,7 +261,9 @@ fixtures are generated. A different CPU architecture can still change BLAS round
 
 * Tests: `python -m pytest -q` (parity tests compare with fixtures generated by
   `scripts/r/*.R` using R 4.5 + mgcv 1.9-5; run them as
-  `OPENBLAS_NUM_THREADS=1 Rscript scripts/r/make_fixtures_gam.R`).
+  `OPENBLAS_NUM_THREADS=1 Rscript scripts/r/make_fixtures_gam.R`). Where a fixture meets
+  an mgcv bug in R code that PurePyMGCV fixes, the script first applies the same fix to
+  mgcv (`fix_mgcv` and `patch_mgcv` in `scripts/r/fixture_utils.R`).
 * Benchmarks: `benchmarks/run.sh` reproduces the Performance tables (`make_data.py` writes
   the data, `bench.py` and `bench.R` run the same fits, both with `OPENBLAS_NUM_THREADS=1`).
 

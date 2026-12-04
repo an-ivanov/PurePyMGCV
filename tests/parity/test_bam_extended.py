@@ -60,13 +60,6 @@ CASES = {  # formula, family, bam() arguments, data
     "nb_te_by_discrete": (FX, lambda: mg.nb(), DISC, "data_x"),
 }
 NEWDATA = {"data_x": "newdata_x"}
-# Chunked fits halve a coefficient step when the penalized deviance rises, computing the
-# penalty from fast REML's coefficients, which are in its stable reparameterization, but
-# with the penalties of the initial one (mgcv's bgam.fit does so). The two agree for one
-# penalty per block; for multi-penalty blocks (te) the check then depends on an eigenbasis
-# of repeated eigenvalues, which differs from R's at rounding level, so the step decisions
-# and hence the iterates differ: results agree to the convergence tolerance (~1e-6).
-LOOSE = {"nb_te_by_chunked": 1000.0}
 
 
 @pytest.mark.parametrize("name", list(CASES))
@@ -78,65 +71,64 @@ def test_extended_bam_matches_mgcv(fx, name):
         warnings.simplefilter("ignore")
         m = mg.bam(form, data=d, family=fam(), **kw)
     r = fx[name]
-    t = LOOSE.get(name, 1.0)
     assert m.family.family == r["family"]
     assert m.iter == r["iter"]
     assert m.method == r["method"]
-    assert m.scale_estimated == r["scale_estimated"]  # TRUE as in mgcv's bam(), even for nb
-    assert rel(m.family.get_theta(trans=True), np.atleast_1d(r["theta"])) < 1e-8 * t
-    assert rel(m.coefficients, r["coefficients"]) < 1e-7 * t
-    assert rel(m.fitted_values, r["fitted"]) < 1e-8 * t
-    assert rel(m.linear_predictors, r["linear_predictors"]) < 1e-8 * t
+    assert m.scale_estimated == r["scale_estimated"]  # known for all but tw: test_bam_known_scale
+    assert rel(m.family.get_theta(trans=True), np.atleast_1d(r["theta"])) < 1e-8
+    assert rel(m.coefficients, r["coefficients"]) < 1e-7
+    assert rel(m.fitted_values, r["fitted"]) < 1e-8
+    assert rel(m.linear_predictors, r["linear_predictors"]) < 1e-8
     rlsp = np.log(np.atleast_1d(r["sp"]))
     flat = rlsp > 10  # effectively infinite smoothing parameters: the criterion is flat
-    assert np.all(np.abs(np.log(m.sp) - rlsp) < np.where(flat, 1e-4, 1e-6 * t))
-    assert np.max(np.abs(m.edf - r["edf"])) < 1e-7 * t
-    assert np.max(np.abs(m.edf1 - r["edf1"])) < 1e-7 * t
+    assert np.all(np.abs(np.log(m.sp) - rlsp) < np.where(flat, 1e-4, 1e-6))
+    assert np.max(np.abs(m.edf - r["edf"])) < 1e-7
+    assert np.max(np.abs(m.edf1 - r["edf1"])) < 1e-7
     if r.get("edf2") is None:  # GCV.Cp fits (magic)
         assert m.edf2 is None and m.Vc is None
     else:
-        assert np.max(np.abs(m.edf2 - r["edf2"])) < 1e-6 * t
-        assert rel(m.Vc, r["Vc"]) < 1e-6 * t
-    assert abs(m.sig2 - r["sig2"]) <= 1e-8 * t * r["sig2"]
-    assert abs(m.gcv_ubre - r["gcv_ubre"]) <= 1e-8 * t * abs(r["gcv_ubre"])
-    assert abs(m.deviance - r["deviance"]) <= 1e-8 * t * abs(r["deviance"])
-    assert abs(m.null_deviance - r["null_deviance"]) <= 1e-8 * t * abs(r["null_deviance"])
-    assert abs(m.aic - r["aic"]) <= 1e-8 * t * abs(r["aic"])
-    assert rel(m.Vp, r["Vp"]) < 1e-7 * t
-    assert rel(m.Ve, r["Ve"]) < 1e-7 * t
+        assert np.max(np.abs(m.edf2 - r["edf2"])) < 1e-6
+        assert rel(m.Vc, r["Vc"]) < 1e-6
+    assert abs(m.sig2 - r["sig2"]) <= 1e-8 * r["sig2"]
+    assert abs(m.gcv_ubre - r["gcv_ubre"]) <= 1e-8 * abs(r["gcv_ubre"])
+    assert abs(m.deviance - r["deviance"]) <= 1e-8 * abs(r["deviance"])
+    assert abs(m.null_deviance - r["null_deviance"]) <= 1e-8 * abs(r["null_deviance"])
+    assert abs(m.aic - r["aic"]) <= 1e-8 * abs(r["aic"])
+    assert rel(m.Vp, r["Vp"]) < 1e-7
+    assert rel(m.Ve, r["Ve"]) < 1e-7
     if r.get("hat") is None:  # discrete fits
         assert m.hat is None
     else:
-        assert rel(m.hat, r["hat"]) < 1e-7 * t
+        assert rel(m.hat, r["hat"]) < 1e-7
     p = m.predict(nd, se_fit=True)
-    assert rel(p["fit"], r["pred_link"]) < 1e-8 * t
-    assert rel(p["se_fit"], r["pred_se"]) < 1e-7 * t
+    assert rel(p["fit"], r["pred_link"]) < 1e-8
+    assert rel(p["se_fit"], r["pred_se"]) < 1e-7
     pr = m.predict(nd, type="response", se_fit=True)
-    assert rel(pr["fit"], r["pred_resp"]) < 1e-8 * t
-    assert rel(pr["se_fit"], r["pred_resp_se"]) < 1e-7 * t
+    assert rel(pr["fit"], r["pred_resp"]) < 1e-8
+    assert rel(pr["se_fit"], r["pred_resp_se"]) < 1e-7
     pt = m.predict(nd, type="terms", se_fit=True)
-    assert rel(pt["fit"], r["pred_terms"]) < 1e-7 * t
-    assert rel(pt["se_fit"], r["pred_terms_se"]) < 1e-7 * t
+    assert rel(pt["fit"], r["pred_terms"]) < 1e-7
+    assert rel(pt["se_fit"], r["pred_terms_se"]) < 1e-7
     for rtype, key in (("deviance", "residuals_dev"), ("pearson", "residuals_pearson"),
                        ("working", "residuals_working"), ("response", "residuals_response")):
         if r[key] is None:  # not available for this family in mgcv either
             with pytest.raises(ValueError):
                 m.residuals(rtype)
         else:
-            assert rel(m.residuals(rtype), r[key]) < 1e-7 * t, rtype
-    assert abs(m.logLik() - r["logLik"]) <= 1e-8 * t * abs(r["logLik"])
-    assert abs(m.logLik_df - r["logLik_df"]) <= 1e-7 * t * abs(r["logLik_df"])
-    assert abs(m.AIC() - r["AIC"]) <= 1e-8 * t * abs(r["AIC"])
+            assert rel(m.residuals(rtype), r[key]) < 1e-7, rtype
+    assert abs(m.logLik() - r["logLik"]) <= 1e-8 * abs(r["logLik"])
+    assert abs(m.logLik_df - r["logLik_df"]) <= 1e-7 * abs(r["logLik_df"])
+    assert abs(m.AIC() - r["AIC"]) <= 1e-8 * abs(r["AIC"])
     sm = m.summary()
-    assert rel(sm.s_table.to_numpy(), r["s_table"]) < 1e-6 * t
-    assert rel(sm.p_table.to_numpy(), np.atleast_2d(r["p_table"])) < 1e-7 * t
+    assert rel(sm.s_table.to_numpy(), r["s_table"]) < 1e-6
+    assert rel(sm.p_table.to_numpy(), np.atleast_2d(r["p_table"])) < 1e-7
     if r.get("r_sq") is None:  # families without an r^2 (ziP, ocat)
         assert sm.r_sq is None
     else:
-        assert abs(sm.r_sq - r["r_sq"]) < 1e-9 * t
-    assert abs(sm.dev_expl - r["dev_expl"]) < 1e-9 * t
-    assert abs(sm.dispersion - r["dispersion"]) <= 1e-8 * t * abs(r["dispersion"])
-    assert abs(sm.residual_df - r["residual_df"]) <= 1e-7 * t * abs(r["residual_df"])
+        assert abs(sm.r_sq - r["r_sq"]) < 1e-9
+    assert abs(sm.dev_expl - r["dev_expl"]) < 1e-9
+    assert abs(sm.dispersion - r["dispersion"]) <= 1e-8 * abs(r["dispersion"])
+    assert abs(sm.residual_df - r["residual_df"]) <= 1e-7 * abs(r["residual_df"])
     assert f"Family: {r['family']}" in str(sm)
 
 
@@ -151,6 +143,72 @@ def test_bam_tw_fixed_p_scale(fx):
     m = mg.bam(F, data=d, family=mg.tw(theta=1.3))
     assert abs(m.sig2 - fx["tw_fixed_chunked"]["sig2"]) <= 1e-8 * m.sig2
     assert abs(m.sig2 - fx["tw_fixed_mgcv_sig2"]) > 0.01
+
+
+def test_bam_step_check(fx):
+    """Deliberate deviation: chunked bam() (bgam.fit, fREML) halves a coefficient step when
+    the penalized deviance rises. mgcv 1.9-5 computes the penalty from fast REML's
+    coefficients, which are in its stabilizing reparameterization (a rotation of te
+    blocks), with the penalty matrices of the original one: for these data a "penalty" of
+    80,800 to 5.1 million instead of 1.9 to 2.7, so steps are halved at random and the
+    result depends on rounding (16 iterations for nb, 11 for poisson). We map the
+    coefficients back first (11 and 9 iterations, as mgcv patched likewise, which the
+    parity cases use: nb_te_by_chunked agrees to rounding, not 1e-6 as before)."""
+    d = as_frame(fx["data_x"])
+    m = mg.bam(FX, data=d, family=mg.poisson())
+    r = fx["pois_te_by_chunked"]
+    assert (m.iter, r["iter"], fx["nb_te_by_chunked"]["iter"]) == (9, 9, 11)
+    assert rel(m.coefficients, r["coefficients"]) < 1e-10
+    assert rel(m.fitted_values, r["fitted"]) < 1e-10
+    assert np.max(np.abs(np.log(m.sp) - np.log(r["sp"]))) < 1e-6
+    assert np.max(np.abs(m.edf - r["edf"])) < 1e-8
+    assert abs(m.deviance - r["deviance"]) <= 1e-10 * r["deviance"]
+
+
+@pytest.mark.parametrize("discrete", [False, True])
+def test_bam_known_scale(fx, discrete):
+    """Deliberate deviation: mgcv 1.9-5's bam() marks the scale as estimated for every
+    family other than poisson and binomial, so its fits of extended families whose scale
+    is known (all but tw) use t and F tests where gam() uses z and chi-squared ones, and
+    its logLik is 1 too high with one df too many (AIC() unchanged: the two cancel). Their
+    fits use scale 1 either way. Like gam(), we treat that scale as known; the parity
+    cases use mgcv patched likewise."""
+    d = as_frame(fx["data_nb"])
+    m = mg.bam(F, data=d, family=mg.nb(), discrete=discrete)
+    g = mg.gam(F, data=d, family=mg.nb(), method="REML")
+    assert not m.scale_estimated and not g.scale_estimated and m.scale == 1
+    sm = m.summary()
+    assert list(sm.p_table.columns[2:]) == ["z value", "Pr(>|z|)"]
+    assert "Chi.sq" in sm.s_table.columns
+    ll = m.logLik()
+    assert m.logLik_df == pytest.approx(np.sum(m.edf2) + 1)  # edf2 + theta, no scale
+    assert ll == pytest.approx(np.sum(m.edf) - m.aic / 2)  # no scale parameter
+    assert mg.bam(F, data=as_frame(fx["data_tw"]), family=mg.tw(),
+                  discrete=discrete).scale_estimated  # tw's scale is a parameter
+    if not discrete:
+        assert mg.bam(F, data=d, family=mg.nb(), method="GCV.Cp").method == "UBRE"
+
+
+@pytest.mark.parametrize("discrete", [False, True])
+def test_bam_working_residuals(fx, discrete):
+    """Deliberate deviation: mgcv 1.9-5's bam() stores the deviance residuals as
+    object$residuals, so residuals(b, "working") and partial residual plots gave deviance
+    residuals for bam() fits. We store working residuals, as gam() does: (y - mu) g'(mu),
+    and for extended families -Deta/Deta2 (the Newton working residuals of gam.fit4),
+    for nb with log link (y - mu)(mu + theta)/(mu (y + theta))."""
+    d = as_frame(fx["data_nb"])
+    y = d["y"].to_numpy()
+    m = mg.bam(F, data=d, family=mg.poisson(), discrete=discrete)
+    mu = m.fitted_values
+    assert rel(m.residuals("working"), (y - mu) / mu) < 1e-14
+    dev = np.sign(y - mu) * np.sqrt(mg.poisson().dev_resids(y, mu, np.ones_like(y)))
+    assert rel(m.residuals("deviance"), dev) < 1e-14
+    assert rel(m.residuals("working"), dev) > 0.1
+    for fit in (mg.bam(F, data=d, family=mg.nb(), discrete=discrete),
+                mg.gam(F, data=d, family=mg.nb(), method="REML")):
+        mu = fit.fitted_values
+        th = fit.family.get_theta(trans=True)[0]
+        assert rel(fit.residuals("working"), (y - mu) * (mu + th) / (mu * (y + th))) < 1e-12
 
 
 @pytest.mark.parametrize("discrete", [False, True])

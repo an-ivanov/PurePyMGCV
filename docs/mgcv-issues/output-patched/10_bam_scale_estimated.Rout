@@ -4,5 +4,7 @@ scale.estimated:            gam FALSE    bam FALSE
 summary p.table test columns: gam z value Pr(>|z|)    bam z value Pr(>|z|) 
 logLik df:                  gam 6.345639    bam 6.407441 
   bam's df - (sum(edf2) + n.theta): 0 
+logLik - log likelihood:    gam 0    bam 0 
+AIC:                        gam 1201.419    bam 1201.432 
 scale: gam 1    bam 1 
 EXPECTED: as gam(): scale known (1), z / Chi.sq tests, no scale parameter in the df

@@ -16,7 +16,9 @@ log likelihood) for all four families: a deliberate deviation for ``cnorm``, ``b
 ``_Censored.aic``). More deliberate deviations from mgcv 1.9-5: ``cpois`` uses the prior
 weights, which mgcv's ignores, and its Fisher weights for zero counts are positive (see
 ``cpois``); ``clog``'s ``log1pexp`` is log(1 + e^x) for every x, where mgcv's returns e^x
-for 33.3 < x <= 37 (see ``_log1pexp``).
+for 33.3 < x <= 37 (see ``_log1pexp``); a negative theta given to ``cnorm`` (or sigma to
+``bcg``) starts the estimation at the standard deviation -theta, as mgcv documents, where
+mgcv's start at log sd = theta.
 """
 
 from __future__ import annotations
@@ -493,10 +495,9 @@ class cnorm(_Censored):
     left, right or interval censored (Tobit regression, log-normal AFT models, rounded
     data).
 
-    ``theta=None`` estimates theta = log sd, starting at 0; ``theta > 0`` fixes the
-    standard deviation (not its log). As in mgcv 1.9-5, ``theta <= 0`` is used as the
-    initial log standard deviation itself (mgcv's documentation says -theta is the
-    initial standard deviation).
+    ``theta=None`` (or 0) estimates theta = log sd, starting at 0; ``theta > 0`` fixes the
+    standard deviation (not its log); ``theta < 0`` starts the estimation at sd = -theta,
+    as mgcv documents. Deliberate deviation: mgcv 1.9-5 starts at log sd = theta itself.
     """
 
     family = "cnorm"
@@ -510,9 +511,9 @@ class cnorm(_Censored):
             th = np.atleast_1d(_arr(theta))
             if th.shape[0] != 1:
                 raise ValueError("theta should be length 1")
-            if th[0] <= 0:  # initial value
-                ini = float(th[0])
-            else:  # fixed sd
+            if th[0] < 0:  # minus the initial sd
+                ini = math.log(-float(th[0]))
+            elif th[0] > 0:  # fixed sd
                 ini = math.log(float(th[0]))
                 self.n_theta = 0
         self.ini_theta = np.array([ini])
@@ -812,13 +813,15 @@ class bcg(_Censored):
     ~ N(mu, sigma^2/w) for y >= 0. theta = (lambda, log sigma).
 
     ``theta=None`` estimates both, starting at (1, 0); ``theta=(lambda, sigma)`` with
-    sigma > 0 fixes them; with sigma <= 0 the pair is an initial value and, as in mgcv
-    1.9-5, its second element is used as the initial log sigma itself.
+    sigma > 0 fixes them; with sigma <= 0 they are initial values: lambda, and the
+    standard deviation -sigma (log sigma 0 when sigma is 0).
 
     Censoring as in :mod:`~purepymgcv.families.censored`, except that a second column
-    value of 0 or less means left censoring. Deliberate deviation: mgcv 1.9-5 stores a
+    value of 0 or less means left censoring. Deliberate deviations: mgcv 1.9-5 stores a
     fixed theta as ``c(lambda, log(theta))``, three values (lambda used as sigma), and
-    its gam() then fails; we store (lambda, log sigma), as mgcv documents.
+    its gam() then fails; we store (lambda, log sigma), as mgcv documents. And with
+    sigma < 0, mgcv 1.9-5 starts at log sigma = sigma itself, where its documentation
+    (?cnorm) says -sigma is the initial value; we start at log(-sigma).
     """
 
     family = "bcg"
@@ -834,6 +837,8 @@ class bcg(_Censored):
                 raise ValueError("theta should be length 2")
             if th[1] <= 0:  # initial values
                 ini = th.copy()
+                if th[1] < 0:  # minus the initial sigma
+                    ini[1] = math.log(-th[1])
             else:  # fixed
                 ini = np.array([th[0], math.log(th[1])])
                 self.n_theta = 0

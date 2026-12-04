@@ -6,6 +6,10 @@ args <- commandArgs(trailingOnly = FALSE)
 here <- dirname(normalizePath(sub("^--file=", "", args[grep("^--file=", args)])))
 source(file.path(here, "fixture_utils.R"))
 outdir <- normalizePath(file.path(here, "..", "..", "tests", "fixtures"))
+## mgcv with PurePyMGCV's bam() fixes (fixture_utils.R): these fits meet issue 08 (the
+## step-halving check: nb_te_by_chunked), 10 (known scale: all families but tw) and 11
+## (working residuals).
+fix_mgcv_bam()
 fitinfo <- function(b, nd) {
   p <- predict(b, nd, se.fit = TRUE)
   pr <- predict(b, nd, type = "response", se.fit = TRUE)
@@ -128,6 +132,9 @@ out$newdata_x <- ndx
 fx <- y ~ fac + te(x0, x1) + s(x2, by = fac, bs = "cr") + s(x3)
 out$nb_te_by_chunked <- fitinfo(bam(fx, family = nb(), data = dx), ndx)
 out$nb_te_by_discrete <- fitinfo(bam(fx, family = nb(), data = dx, discrete = TRUE), ndx)
+bp <- bam(fx, family = poisson(), data = dx)  ## issue 08 for a non-extended family
+out$pois_te_by_chunked <- list(iter = bp$iter, coefficients = unname(coef(bp)), sp = unname(bp$sp),
+                               fitted = unname(fitted(bp)), edf = unname(bp$edf), deviance = bp$deviance)
 bx <- bam(y ~ fac + s(x0) + s(x1) + s(x2), family = nb(), data = dx)
 a2 <- anova(bx)
 out$anova_single <- list(pterms = unname(a2$pTerms.table), s_table = unname(a2$s.table))
@@ -136,19 +143,10 @@ out$anova_single <- list(pterms = unname(a2$pTerms.table), s_table = unname(a2$s
 ## Tweedie p (n.theta = 0) it uses p's own parameter: phi = (p-a)/(b-p), never estimated.
 ## PurePyMGCV uses the estimated log scale (appended last by estimate.theta); its reference
 ## values come from mgcv with that one index changed.
-patch <- function(name) {
-  fn <- get(name, envir = asNamespace("mgcv"))
-  src <- deparse(fn, width.cutoff = 500L,
-                 control = c("keepNA", "keepInteger", "niceNames", "showAttributes", "digits17"))
-  hits <- sum(lengths(regmatches(src, gregexpr("theta[family$n.theta + 1]", src, fixed = TRUE))))
-  src <- gsub("theta[family$n.theta + 1]", "theta[length(theta)]", src, fixed = TRUE)
-  g <- eval(parse(text = src))
-  environment(g) <- environment(fn)
-  assignInNamespace(name, g, "mgcv")
-  hits
-}
 out$tw_fixed_mgcv_sig2 <- bam(f, family = tw(theta = 1.3), data = dtw)$sig2  ## unpatched: 0.29/0.69
-stopifnot(patch("bgam.fit") == 2, patch("bgam.fitd") == 1)
+last_theta <- function(n) list(sub1("theta[family$n.theta + 1]", "theta[length(theta)]", n))
+fix_mgcv("bgam.fit", last_theta(2))
+fix_mgcv("bgam.fitd", last_theta(1))
 out$tw_fixed_chunked <- fitinfo(bam(f, family = tw(theta = 1.3), data = dtw), nd)
 out$tw_fixed_discrete <- fitinfo(bam(f, family = tw(theta = 1.3), data = dtw, discrete = TRUE), nd)
 save_fixture("bam_extended", out, outdir)

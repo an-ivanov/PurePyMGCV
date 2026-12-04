@@ -7,6 +7,7 @@ args <- commandArgs(trailingOnly = FALSE)
 here <- dirname(normalizePath(sub("^--file=", "", args[grep("^--file=", args)])))
 source(file.path(here, "fixture_utils.R"))
 outdir <- normalizePath(file.path(here, "..", "..", "tests", "fixtures"))
+fix_mgcv_bam()  # mgcv with PurePyMGCV's bam() fixes (fixture_utils.R)
 
 set.seed(11)
 n <- 15000

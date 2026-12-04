@@ -18,34 +18,12 @@ fixaic <- function(fam) {
   }
   fam
 }
-## The others edit the family's source: each substitution must occur exactly n times, unless
-## mgcv already has the fix (only the replacement occurs: e.g. mgcv built with the patches in
-## docs/mgcv-issues/patches, which give the same values).
-patch_mgcv <- function(f, subs) {
-  src <- paste(deparse(f, width.cutoff = 500L,
-                       control = c("keepNA", "keepInteger", "niceNames", "showAttributes", "digits17")),
-               collapse = "\n")
-  count <- function(s) lengths(regmatches(src, gregexpr(s, src, fixed = TRUE)))
-  for (s in subs) {
-    hits <- count(s$from)
-    if (hits == 0 && count(s$to) > 0) next
-    if (hits != s$n) stop(sprintf("'%s' occurs %d times, not %d", s$from, hits, s$n))
-    src <- gsub(s$from, s$to, src, fixed = TRUE)
-  }
-  g <- eval(parse(text = src))
-  environment(g) <- asNamespace("mgcv")
-  g
-}
-sub1 <- function(from, to, n = 1) list(from = from, to = to, n = n)
-## 2. bcg(theta = c(lambda, sigma)) with sigma > 0 fixes theta at c(lambda, log(sigma)); mgcv
-##    1.9-5 stores c(lambda, log(c(lambda, sigma))) (three values) and gam() then fails.
-bcg_patched <- patch_mgcv(mgcv::bcg, list(sub1("iniTheta <- c(theta[1], log(theta))",
-                                               "iniTheta <- c(theta[1], log(theta[2]))")))
-## 3. clog's log1pexp(x) is log(1 + e^x) for every x: mgcv 1.9-5 tests x <= 37 instead of
+## The others edit mgcv's source (patch_mgcv and fix_mgcv_bam, in fixture_utils.R).
+## 2. clog's log1pexp(x) is log(1 + e^x) for every x: mgcv 1.9-5 tests x <= 37 instead of
 ##    x <= -37 (three copies in clog), which leaves e^x for 33.3 < x <= 37.
 clog_patched <- patch_mgcv(mgcv::clog, list(sub1("which(x <= 37)", "which(x <= -37)", 3)))
-## 4. cpois uses the prior weights: mgcv 1.9-5's dev.resids, Dd, aic and ls ignore them.
-## 5. cpois's Fisher weights (EDmu2) are positive: the expected 2 wt/mu for uncensored
+## 3. cpois uses the prior weights: mgcv 1.9-5's dev.resids, Dd, aic and ls ignore them.
+## 4. cpois's Fisher weights (EDmu2) are positive: the expected 2 wt/mu for uncensored
 ##    observations and left censoring below 1. mgcv 1.9-5's are the observed Dmu2, 0 for zero
 ##    counts, so bam()'s chunked fit drops them (and never converges) and gam()'s edf and Vp
 ##    leave out their information.
@@ -59,6 +37,19 @@ cpois_patched <- patch_mgcv(mgcv::cpois, list(
   sub1("r$Dmu4 <- -2 * (", "r$Dmu4 <- -2 * wt * ("),
   sub1("-2 * sum(d)", "-2 * sum(d * wt)"),
   sub1("list(ls = sum(d),", "list(ls = sum(d * w),")))
+## 5. bcg(theta = c(lambda, sigma)) with sigma > 0 fixes theta at c(lambda, log(sigma)); mgcv
+##    1.9-5 stores c(lambda, log(c(lambda, sigma))) (three values) and gam() then fails.
+## 6. A negative theta given to cnorm (sigma to bcg) is minus the initial standard deviation,
+##    as ?cnorm says: mgcv 1.9-5 starts at log sd = theta itself.
+start_fix <- function(th) sub1(sprintf("iniTheta <- theta\n            if (%s < 0) \n                %s <- log(-%s)\n", th, th, th),
+                               sprintf("if (%s < 0) \n                %s <- log(-%s)\n            iniTheta <- theta\n", th, th, th))
+cnorm_patched <- patch_mgcv(mgcv::cnorm, list(start_fix("theta")))
+bcg_patched <- patch_mgcv(mgcv::bcg, list(sub1("iniTheta <- c(theta[1], log(theta))",
+                                               "iniTheta <- c(theta[1], log(theta[2]))"),
+                                          start_fix("theta[2]")))
+## 7. bam(): issues 08, 10 and 11 (see fix_mgcv_bam): the fits below meet 10 (known scale)
+##    and 11 (working residuals).
+fix_mgcv_bam()
 
 cens_df <- function(y, d, cols) {
   out <- data.frame(y0 = y[, 1], y1 = ifelse(is.finite(y[, 2]), y[, 2], 0),
@@ -110,7 +101,7 @@ out$cnorm_tobit <- fitinfo(gam(f, family = fixaic(cnorm()), data = dat, method =
 out$cnorm_tobit_ml <- fitinfo(gam(f, family = fixaic(cnorm()), data = dat, method = "ML"), nd)
 out$cnorm_tobit_default <- fitinfo(gam(f, family = fixaic(cnorm()), data = dat), nd)
 out$cnorm_fixed <- fitinfo(gam(f, family = fixaic(cnorm(theta = 2.5)), data = dat, method = "REML"), nd)
-out$cnorm_start <- fitinfo(gam(f, family = fixaic(cnorm(theta = -1)), data = dat, method = "REML"), nd)
+out$cnorm_start <- fitinfo(gam(f, family = fixaic(cnorm_patched(theta = -3)), data = dat, method = "REML"), nd)
 ## mgcv's own AIC for this fit (deviation 1)
 b0 <- gam(f, family = cnorm(), data = dat, method = "REML")
 out$cnorm_tobit_mgcv <- list(aic = b0$aic, logLik = as.numeric(logLik(b0)))
@@ -254,7 +245,7 @@ dat$y <- yb
 out$data_bcg <- cbind(cens_df(yb, dat, xs), yv = yv)
 out$bcg_cens <- fitinfo(gam(f, family = fixaic(bcg()), data = dat, method = "REML"), nd)
 out$bcg_ml <- fitinfo(gam(f, family = fixaic(bcg()), data = dat, method = "ML"), nd)
-out$bcg_start <- fitinfo(gam(f, family = fixaic(bcg(theta = c(0.5, -1))), data = dat, method = "REML"), nd)
+out$bcg_start <- fitinfo(gam(f, family = fixaic(bcg_patched(theta = c(0.5, -3))), data = dat, method = "REML"), nd)
 out$bcg_fixed <- fitinfo(gam(f, family = fixaic(bcg_patched(theta = c(0.3, 0.9))), data = dat,
                              method = "REML"), nd)
 

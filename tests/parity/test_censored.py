@@ -64,7 +64,7 @@ GAM_CASES = {  # formula, family, gam() arguments, data
     "cnorm_tobit_ml": (F, lambda: mg.cnorm(), {"method": "ML"}, "data_tobit"),
     "cnorm_tobit_default": (F, lambda: mg.cnorm(), {}, "data_tobit"),
     "cnorm_fixed": (F, lambda: mg.cnorm(theta=2.5), {"method": "REML"}, "data_tobit"),
-    "cnorm_start": (F, lambda: mg.cnorm(theta=-1), {"method": "REML"}, "data_tobit"),
+    "cnorm_start": (F, lambda: mg.cnorm(theta=-3), {"method": "REML"}, "data_tobit"),
     "cnorm_round": (F, lambda: mg.cnorm(), {"method": "REML"}, "data_round"),
     "cnorm_vector": (FV, lambda: mg.cnorm(), {"method": "REML"}, "data_round"),
     "cnorm_mixed": (FOFF, lambda: mg.cnorm(), {"method": "REML", "weights": W}, "data_mixed"),
@@ -85,7 +85,7 @@ GAM_CASES = {  # formula, family, gam() arguments, data
     "bcg_vector": (FV, lambda: mg.bcg(), {}, "data_bcg"),
     "bcg_cens": (F, lambda: mg.bcg(), {"method": "REML"}, "data_bcg"),
     "bcg_ml": (F, lambda: mg.bcg(), {"method": "ML"}, "data_bcg"),
-    "bcg_start": (F, lambda: mg.bcg(theta=[0.5, -1]), {"method": "REML"}, "data_bcg"),
+    "bcg_start": (F, lambda: mg.bcg(theta=[0.5, -3]), {"method": "REML"}, "data_bcg"),
     "bcg_fixed": (F, lambda: mg.bcg(theta=[0.3, 0.9]), {"method": "REML"}, "data_bcg"),
 }
 BAM_CASES = {
@@ -253,17 +253,25 @@ def test_censored_aic_is_minus_twice_log_likelihood(fx):
 def test_bcg_fixed_theta():
     """Deliberate deviation: bcg(theta=c(lambda, sigma)), sigma > 0, fixes theta at
     (lambda, log sigma); mgcv 1.9-5 stores c(lambda, log(c(lambda, sigma))) and gam() fails
-    (subscript out of bounds). As in mgcv, a sigma <= 0 makes (lambda, sigma) an initial
-    value used as it is, and likewise cnorm(theta <= 0) is the initial log sd itself."""
+    (subscript out of bounds)."""
     f = mg.bcg(theta=[0.3, 0.9])
     assert f.n_theta == 0
     assert np.allclose(f.get_theta(), [0.3, np.log(0.9)])
     assert np.allclose(f.get_theta(trans=True), [0.3, 0.9])
-    f = mg.bcg(theta=[0.5, -1])
-    assert f.n_theta == 2 and np.array_equal(f.get_theta(), [0.5, -1.0])
-    assert mg.cnorm(theta=-1).get_theta()[0] == -1.0
-    assert mg.clog(theta=-2).get_theta()[0] == pytest.approx(np.log(2))
     assert mg.cnorm(theta=2).n_theta == 0 and mg.clog(theta=2).n_theta == 0
+
+
+def test_negative_theta_start():
+    """Deliberate deviation: a negative theta given to cnorm (sigma, to bcg) is minus the
+    initial standard deviation, as ?cnorm documents and as clog does; mgcv 1.9-5's cnorm
+    and bcg use it as the initial log sd itself (cnorm(theta = -2) starts at sd 0.14, not
+    2). The parity cases cnorm_start and bcg_start use mgcv patched likewise. A theta of 0
+    starts at log sd 0, as in mgcv."""
+    for fam, th in ((mg.cnorm(theta=-2), [np.log(2)]), (mg.clog(theta=-2), [np.log(2)]),
+                    (mg.bcg(theta=[0.5, -2]), [0.5, np.log(2)]), (mg.cnorm(theta=0), [0.0]),
+                    (mg.bcg(theta=[0.5, 0]), [0.5, 0.0])):
+        assert fam.n_theta == len(th)
+        assert np.array_equal(fam.get_theta(), th)
 
 
 def test_clog_log1pexp(fx, monkeypatch):

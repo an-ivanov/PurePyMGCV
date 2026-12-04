@@ -188,8 +188,8 @@ by the penalized deviance: the example's nb fit takes 16 iterations (11 with the
 (9), and the result differs at the convergence tolerance (coefficients by 7e-7) in a way that depends on
 the rotation, that is on rounding.</p>""",
         fix="<p>Map the coefficients back first: <code>pcoef &lt;- Sl.repara(fit$rp, fit$beta, inverse = TRUE)</code> (and the same for <code>pcoef0</code>).</p>",
-        port="replicated",
-        port_text="PurePyMGCV follows mgcv here, so chunked fits with tensor terms agree with mgcv's only to about 1e-6 (the rotation's basis of repeated eigenvalues differs at rounding level); see its README.",
+        port="fixed",
+        port_text="PurePyMGCV maps the coefficients back as the patch does (deliberate deviation); its parity tests use mgcv patched likewise. On the example data its nb and poisson fits take the patched mgcv's 11 and 9 iterations and agree with it to 1e-13. (While it followed mgcv here, its chunked fits with tensor terms agreed with mgcv's only to about 1e-6: the rotation's basis of repeated eigenvalues differs at rounding level, and with it the steps taken.)",
         report="""In bgam.fit(), the step-halving check computes the penalty b'Sb as sum(pcoef * Sl.Sb(um$Sl, ..., pcoef)) with pcoef <- fit$beta (bam.r lines 1176-1178, 1205). fast.REML.fit() returns beta in its internal reparameterization (fit$rp; a rotation from gam.reparam() for multi-penalty blocks), which Sl.postproc() undoes with Sl.repara(fit$rp, fit$beta, inverse = TRUE), while um$Sl's penalties are not rotated. For tensor terms the penalty used in the check is then unrelated to the real one (80,800 to 5.1 million instead of 1.9 to 2.7 in the example below), so step halving is driven by noise: the example needs 16 iterations instead of 11, and the result depends on rounding.""",
     ),
     dict(
@@ -264,20 +264,22 @@ indexes 2&times;2 matrices with three family parameters and fails.</p>""",
     dict(
         id="10", slug="10_bam_scale_estimated", patch="10-bam-known-scale",
         title="bam() treats the scale of extended families as estimated (nb, cnorm, cpois, ...)",
-        short="bam() with nb, cnorm, ...: t/F tests and one more logLik df than gam()",
+        short="bam() with nb, cnorm, ...: t/F tests; logLik 1 too high, with one more df",
         severity="Low",
         where=["R/bam.r, bam(): line 2227 "
                "<code>if (scale==0) { if (family$family %in% c(\"poisson\",\"binomial\")) scale &lt;- 1 else scale &lt;- -1}</code>; line 2743"],
-        effect="summary() uses t and F tests where gam() uses z and chi-squared ones; logLik() and AIC() count a scale parameter; GCV.Cp fits are labelled GCV rather than UBRE.",
+        effect="summary() and anova() use t and F tests where gam() uses z and chi-squared ones; logLik() is 1 too high, with one more df (AIC() is unchanged: the two cancel); GCV.Cp fits are labelled GCV rather than UBRE.",
         body="""
 <p>The fit itself uses the family's own scale (1 for these families), but bam()'s scale argument stays -1
 for every family other than poisson and binomial, so the returned object says
 <code>scale.estimated = TRUE</code>. Inference then differs from gam()'s for the same family: t and F instead
-of z and chi-squared tests, and one more degree of freedom in logLik() (AIC 2 higher).</p>""",
+of z and chi-squared tests in summary() and anova(). logLik.gam() adds the scale parameter to its value as well
+as to its df (it assumes the family's aic counted it, as gaussian()'s does), so logLik() is 1 higher than the
+log likelihood computed directly, with one more degree of freedom; AIC() is unchanged, as the two cancel.</p>""",
         fix="<p>Treat extended families that have no <code>scale</code> element as having a known scale.</p>",
-        port="replicated",
-        port_text="PurePyMGCV copies mgcv, so bam() summaries match R's.",
-        report="""bam() reports scale.estimated = TRUE for extended families whose scale is known (nb, cnorm, cpois, ...), because bam()'s own scale is -1 for every family other than poisson and binomial (bam.r line 2227). The fit uses scale 1, but summary() then uses t and F tests where gam() uses z and chi-squared tests, and logLik() counts an extra parameter.""",
+        port="fixed",
+        port_text="PurePyMGCV treats the scale as known, as the patch does (deliberate deviation); its parity tests use mgcv patched likewise. On the example its logLik, df and AIC agree with the patched mgcv to 1e-14, and the summary tables of its bam() fits of extended families agree to 1e-10.",
+        report="""bam() reports scale.estimated = TRUE for extended families whose scale is known (nb, cnorm, cpois, ...), because bam()'s own scale is -1 for every family other than poisson and binomial (bam.r line 2227). The fit uses scale 1, but summary() then uses t and F tests where gam() uses z and chi-squared tests, and logLik() counts an extra parameter: its value is 1 higher than the log likelihood computed directly, and its df 1 larger (AIC() is unchanged, as the two cancel).""",
     ),
     dict(
         id="15", slug="15_bam_scale_element", patch="15-bam-scale-element",
@@ -311,8 +313,8 @@ standardized residuals, and <code>residuals.gam(type = "working")</code> returns
         fix="<p>Keep the deviance residuals in a local variable for their uses, and store working residuals in "
             "<code>object$residuals</code>: (y - &mu;) g'(&mu;), or -&part;D/&part;&eta; / &part;&sup2;D/&part;&eta;&sup2; "
             "for extended families, as gam.fit4() does.</p>",
-        port="replicated",
-        port_text="PurePyMGCV copies mgcv, so its bam() fits' working residuals and plots match R's.",
+        port="fixed",
+        port_text="PurePyMGCV stores working residuals as the patch does (deliberate deviation); its parity tests use mgcv patched likewise, and the working residuals of its bam() fits, extended families included, agree with the patched mgcv's to 3e-11 or better.",
         report="""For bam() fits, residuals(b, "working") returns the deviance residuals: bam() stores deviance residuals in object$residuals (bam.r lines 2807-2811), which residuals.gam(type = "working") returns and plot.gam() uses for partial residuals; gam() stores working residuals (y - mu) g'(mu) there.""",
     ),
     dict(
@@ -328,8 +330,8 @@ log)". The code copies theta into <code>iniTheta</code> before transforming it, 
 itself becomes the initial log sd: <code>cnorm(theta = -2)</code> starts at sd e<sup>-2</sup> = 0.14, not 2.
 clog() does it as documented.</p>""",
         fix="<p>Transform before copying (swap the two lines).</p>",
-        port="replicated",
-        port_text="PurePyMGCV copies mgcv, so its iterations follow mgcv's.",
+        port="fixed",
+        port_text="PurePyMGCV transforms a negative theta as documented (deliberate deviation); its parity tests use mgcv patched likewise: its cnorm(theta = -3) and bcg(theta = c(0.5, -3)) fits take the patched mgcv's iterations and agree with it to 2e-10.",
         report="""cnorm(theta = -2) and bcg(theta = c(1, -2)) start from log sd = -2, while ?cnorm says a negative value is minus the initial standard deviation (not its log). In both functions iniTheta <- theta comes before theta <- log(-theta) (efam.r lines 746-748 and 1491-1493). clog() does it as documented.""",
     ),
     dict(
@@ -591,13 +593,15 @@ of cpois's <code>Dd</code>, so use the combined diff to apply both.</li>
 <li><b>Checks of the patches:</b> they apply to the pristine sources alone and together; on the patched build every example
 gives the expected output (shown under each issue). All 14 fixture scripts of PurePyMGCV's test suite were also rerun
 with the patched mgcv (16 result files): every value is identical to stock mgcv's except those the patches are meant to
-change: bam() fits of extended families (issues 10 and 11: test statistics, logLik df, working residuals, and "UBRE"
-instead of "GCV" as the method name of an nb GCV.Cp fit), one chunked tensor fit (08: 11 iterations instead of 16, the
-same optimum), the cnorm and bcg fits started from a negative theta (12), one ML fit (09), and two values the scripts
-deliberately record from stock mgcv (03, 05). gam() fits of other families, smooth constructors, fast REML, magic and
-the discrete kernels are unchanged. PurePyMGCV, an independent implementation, agrees with the patched mgcv to about
-1e-11 or better on issues 01, 02, 06, 07, 09 and 16. (Its censored-family fixture script applies the fixes of
-04 to 07 and 16 to stock mgcv itself; on the patched build its values change only through the other patches.)</li>
+change: bam() fits of extended families (issues 10 and 11: test statistics, logLik and its df, working residuals, and
+"UBRE" instead of "GCV" as the method name of an nb GCV.Cp fit), one chunked tensor fit (08: 11 iterations instead of
+16, the same optimum), the cnorm and bcg fits started from a negative theta (12), one ML fit (09), and two values the
+scripts deliberately record from stock mgcv (03, 05). gam() fits of other families, smooth constructors, fast REML,
+magic and the discrete kernels are unchanged. PurePyMGCV, an independent implementation, makes every fix that applies
+to it (02 never affected it; 13 and 14 do not apply), and agrees with the patched mgcv to about 1e-10 or better on
+issues 01, 02, 06 to 12 and 16. (Its fixture scripts now apply the fixes of 03 to 08, 10 to 12 and 16 to stock mgcv themselves, by editing
+mgcv's R functions, and skip each edit when mgcv already has it: on the patched build their values change only through
+patch 09, which is in C, and in the values recorded from stock mgcv.)</li>
 </ul>
 </div>
 

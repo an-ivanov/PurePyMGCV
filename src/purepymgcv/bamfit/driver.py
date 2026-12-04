@@ -656,9 +656,12 @@ def _bgam_fit(G, mf, chunk_size, scale, gamma, method, coef, control, use_chol, 
                 else:
                     dev1 = dev
                 if method == "fREML":
-                    from ..fitting import fast_reml as fr
-
-                    pcoef = obj["fit"]["beta"]
+                    # Deliberate deviation: mgcv 1.9-5 uses fit$beta, which is in fast
+                    # REML's stabilizing reparameterization (fit$rp: a rotation for blocks
+                    # with several penalties, e.g. te), with the penalties of um$Sl, which
+                    # are not rotated. We map the coefficients back first, as Sl.postproc
+                    # does, so the check compares the actual penalized deviances.
+                    pcoef = fr.sl_repara(obj["fit"]["rp"], obj["fit"]["beta"], inverse=True)
                     Sb0 = fr.sl_Sb(obj["um"]["Sl"], np.log(obj["full_sp"]), pcoef0)
                     Sb = fr.sl_Sb(obj["um"]["Sl"], np.log(obj["full_sp"]), pcoef)
                 else:
@@ -686,7 +689,8 @@ def _bgam_fit(G, mf, chunk_size, scale, gamma, method, coef, control, use_chol, 
             coef0 = coef
             if efam:
                 theta0 = theta  # theta used for determining the step
-            pcoef0 = obj["fit"]["beta"] if method == "fREML" else coef
+            pcoef0 = (fr.sl_repara(obj["fit"]["rp"], obj["fit"]["beta"], inverse=True)
+                      if method == "fREML" else coef)
             eta0 = eta.copy()
             dev0 = dev
         if efam and iter_ > 1:
@@ -796,7 +800,13 @@ def _bam(formula, family="gaussian", data=None, weights=None, subset=None, na_ac
         family = copy.deepcopy(family)
     am = family.family == "gaussian" and family.link == "identity"
     if scale == 0:
-        scale = 1.0 if family.family in ("poisson", "binomial") else -1.0
+        # Deliberate deviation: mgcv 1.9-5 uses -1 (estimated) for every family other than
+        # poisson and binomial, so its bam() fits of extended families whose scale is known
+        # (all but tw) report scale.estimated: t and F tests, logLik 1 higher with one more
+        # df. Their fits use scale 1 either way; gam() treats the scale as known, as we do.
+        known = family.family in ("poisson", "binomial") or (
+            family.is_extended and family.ext_scale is None)
+        scale = 1.0 if known else -1.0
     if method not in ("fREML", "GACV.Cp", "GCV.Cp", "REML", "ML", "P-REML", "P-ML", "NCV"):
         raise ValueError("un-supported smoothness selection method")
     discretize = bool(discrete) if isinstance(discrete, (bool, np.bool_)) else discrete is not None
@@ -917,7 +927,14 @@ def _bam(formula, family="gaussian", data=None, weights=None, subset=None, na_ac
 def bam_finish(model, obj, family, rho, ar_start, gamma, n):
     """The end of mgcv's ``bam()``, given the fitted values: residuals, deviance, AIC
     (and the REML score from it, when the fit attached its penalty part ``ml_pen``) and
-    null deviance."""
+    null deviance.
+
+    Deliberate deviation: mgcv 1.9-5's bam() stores the deviance residuals as
+    ``object$residuals``, so its ``residuals(b, "working")`` and partial residual plots
+    use deviance residuals. We store working residuals there, as gam() does: (y - mu)
+    g'(mu), and -Deta/Deta2 (mgcv's ``dDeta``) for extended families, as gam.fit4 does.
+    The deviance and the AR1 standardized residuals use the deviance residuals, as in
+    mgcv."""
     efam = family.is_extended
     yy = model.y
     fv = model.fitted_values
@@ -928,7 +945,12 @@ def bam_finish(model, obj, family, rho, ar_start, gamma, n):
     else:
         rd = np.sqrt(family.dev_resids(yy, fv, pw)) * np.sign(yy - fv)
     model.residuals_dev = rd
-    model.working_residuals = rd  # mgcv's bam object$residuals: what residuals(b, "working") gives
+    if efam:
+        from ..fitting.pirls4 import dDeta
+
+        model.working_residuals = -dDeta(yy, fv, pw, family.get_theta(), family, 0)["Deta_Deta2"]
+    else:
+        model.working_residuals = (yy - fv) / family.mu_eta(model.linear_predictors)
     if rho != 0:
         model.std_rsd = _ar_resid(rd, rho, ar_start)
     if efam and obj.get("deviance") is not None:  # from the family's postproc
