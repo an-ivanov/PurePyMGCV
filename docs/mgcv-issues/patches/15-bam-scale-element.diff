@@ -1,0 +1,11 @@
+--- a/mgcv/R/bam.r
++++ b/mgcv/R/bam.r
+@@ -2740,7 +2740,7 @@
+ 
+   if (control$trace) cat("Fit complete. Finishing gam object.\n")
+ 
+-  if (scale < 0) { object$scale.estimated <- TRUE;object$scale <- object$scale.est} else {
++  if (scale < 0) { object$scale.estimated <- TRUE;object$scale <- object$sig2} else {
+     object$scale.estimated <- FALSE; object$scale <- scale
+   }
+ 

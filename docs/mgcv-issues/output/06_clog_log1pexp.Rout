@@ -1,0 +1,22 @@
+mgcv 1.9.5 
+
+  mu     observed expected
+1 20 3.722741e+01 37.22741
+2 30 5.722741e+01 57.22741
+3 34 2.333847e+15 65.22741
+4 36 1.724493e+16 69.22741
+5 40 7.722741e+01 77.22741
+
+log1pexp(c(30, 34, 36, 40)): 3.000000e+01 5.834617e+14 4.311232e+15 4.000000e+01 
+EXPECTED (log(1 + exp(x))):   30 34 36 40 
+
+s =  1  gam():                scale 1.006, deviance 475.6183 
+        bam(discrete = TRUE): scale 0.9832, deviance 493.6868 
+s =  5  gam():                Error: inner loop 3; can't correct step size 
+        bam(discrete = TRUE): scale 4.916, deviance 493.6869 
+s = 10  gam():                scale 1, deviance 1.972223e+15 
+          Warning: Fitting terminated with step failure - check results carefully 
+        bam(discrete = TRUE): scale 1, deviance 6.062975e+15 
+s = 20  gam():                Error: inner loop 3; can't correct step size 
+        bam(discrete = TRUE): scale 1, deviance 2.935947e+16 
+EXPECTED: scale about s; deviance about 475.6 (gam) and 493.7 (bam) for every s

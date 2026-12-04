@@ -1,0 +1,21 @@
+mgcv 1.9.5 
+
+  mu observed expected
+1 20 37.22741 37.22741
+2 30 57.22741 57.22741
+3 34 65.22741 65.22741
+4 36 69.22741 69.22741
+5 40 77.22741 77.22741
+
+log1pexp(c(30, 34, 36, 40)): 3.000000e+01 5.834617e+14 4.311232e+15 4.000000e+01 
+EXPECTED (log(1 + exp(x))):   30 34 36 40 
+
+s =  1  gam():                scale 1.006, deviance 475.6183 
+        bam(discrete = TRUE): scale 0.9832, deviance 493.6868 
+s =  5  gam():                scale 5.031, deviance 475.6187 
+        bam(discrete = TRUE): scale 4.916, deviance 493.6869 
+s = 10  gam():                scale 10.06, deviance 475.6185 
+        bam(discrete = TRUE): scale 9.832, deviance 493.6869 
+s = 20  gam():                scale 20.12, deviance 475.6185 
+        bam(discrete = TRUE): scale 19.66, deviance 493.687 
+EXPECTED: scale about s; deviance about 475.6 (gam) and 493.7 (bam) for every s

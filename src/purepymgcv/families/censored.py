@@ -13,7 +13,10 @@ As in mgcv, the deviance of interval censored observations is taken relative to 
 saturated likelihood. The AIC is -2 log likelihood (deviance less twice the saturated
 log likelihood) for all four families: a deliberate deviation for ``cnorm``, ``bcg`` and
 ``clog``, whose mgcv 1.9-5 AICs leave out terms that depend on the fit (see
-``_Censored.aic``).
+``_Censored.aic``). More deliberate deviations from mgcv 1.9-5: ``cpois`` uses the prior
+weights, which mgcv's ignores, and its Fisher weights for zero counts are positive (see
+``cpois``); ``clog``'s ``log1pexp`` is log(1 + e^x) for every x, where mgcv's returns e^x
+for 33.3 < x <= 37 (see ``_log1pexp``).
 """
 
 from __future__ import annotations
@@ -306,7 +309,19 @@ class _Censored(ExtendedFamily):
 
 class cpois(ExtendedFamily):
     """Censored Poisson (mgcv ``cpois``): counts that may be left, right or interval
-    censored. No family parameters."""
+    censored. No family parameters.
+
+    Deliberate deviations from mgcv 1.9-5:
+
+    * Each observation's deviance, its derivatives, log likelihood (AIC) and saturated log
+      likelihood are multiplied by its prior weight, as for ``poisson``, so weights of 2
+      give the fit to the duplicated data. mgcv's ``dev.resids``, ``Dd``, ``aic`` and ``ls``
+      ignore the weights, so its fits do not depend on them.
+    * The Fisher weights (``EDmu2``) of uncensored observations are the expected Poisson
+      ones, 2 w/mu, as ``poisson``'s. mgcv's are the observed second derivatives, 0 for
+      zero counts: ``bam()``'s chunked fit drops observations with zero Fisher weight, so it
+      fits as if there were no zero counts and does not converge, and ``gam()``'s edf and
+      covariance matrix (which use the Fisher weights) leave out the zeros' information."""
 
     family = "cpois"
     valid_links = ("log", "identity", "sqrt")
@@ -331,10 +346,11 @@ class cpois(ExtendedFamily):
             return bool(np.all(mu > 0))
         return bool(np.all(mu >= 0))
 
-    def dev_resids(self, y, mu, wt, theta=None):  # mgcv does not use the weights
+    def dev_resids(self, y, mu, wt, theta=None):
         y, yat = _ycens(y)
         n = y.shape[0]
         mu = _vec(mu, n)
+        wt = _vec(wt, n)
         d = np.zeros(n)
         with np.errstate(divide="ignore", invalid="ignore"):
             ii = yat == y  # uncensored
@@ -354,12 +370,13 @@ class cpois(ExtendedFamily):
             ii = yat == np.inf  # right censored
             if np.any(ii):
                 d[ii] = -2 * _ppois_log(y[ii], mu[ii], False)
-        return d
+        return d * wt  # mgcv 1.9-5: d (deviation)
 
     def Dd(self, y, mu, theta, wt, level=0) -> dict:
         y, yat = _ycens(y)
         n = y.shape[0]
         mu = _vec(mu, n)
+        wt = _vec(wt, n)
         with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
             iu = yat == y
             ii = np.isfinite(yat * y) & (yat != y)
@@ -402,12 +419,18 @@ class cpois(ExtendedFamily):
                         f3[ind] = np.exp(_ppois_log(yil - 3, mil, lt) - lf)
                     if level > 1:
                         f4[ind] = np.exp(_ppois_log(yil - 4, mil, lt) - lf)
-            r = {"Dmu": -2 * (f1 - 1), "Dmu2": -2 * (f2 - f1 ** 2)}
+            # mgcv 1.9-5: -2 * (...), without the weights (deviation)
+            r = {"Dmu": -2 * wt * (f1 - 1), "Dmu2": -2 * wt * (f2 - f1 ** 2)}
             r["EDmu2"] = r["Dmu2"].copy()
+            # Fisher weights must be positive, but the observed Dmu2 is 0 at y = 0: the expected
+            # Poisson value for uncensored observations and for left censoring below 1 (y = 0).
+            # mgcv 1.9-5 keeps Dmu2 (deviation), so bam()'s chunked fit drops zero counts.
+            ie = iu | (il & (y < 1))
+            r["EDmu2"][ie] = 2 * wt[ie] / mu[ie]
             if level > 0:
-                r["Dmu3"] = -2 * (f3 - 3 * f1 * f2 + 2 * f1 ** 3)
+                r["Dmu3"] = -2 * wt * (f3 - 3 * f1 * f2 + 2 * f1 ** 3)
             if level > 1:
-                r["Dmu4"] = -2 * (f4 - 4 * f3 * f1 + 12 * f1 ** 2 * f2 - 3 * f2 ** 2 - 6 * f1 ** 4)
+                r["Dmu4"] = -2 * wt * (f4 - 4 * f3 * f1 + 12 * f1 ** 2 * f2 - 3 * f2 ** 2 - 6 * f1 ** 4)
         return r
 
     def aic(self, y, mu, theta, wt, dev):
@@ -430,11 +453,12 @@ class cpois(ExtendedFamily):
             ii = yat == np.inf
             if np.any(ii):
                 d[ii] = _ppois_log(y[ii], mu[ii], False)
-        return -2 * float(np.sum(d))
+        return -2 * float(np.sum(d * _vec(wt, n)))  # mgcv 1.9-5: sum(d) (deviation)
 
     def ls(self, y, w, theta, scale) -> dict:
         y, yat = _ycens(y)
         n = y.shape[0]
+        w = _vec(w, n)
         d = np.zeros(n)
         with np.errstate(divide="ignore", invalid="ignore"):
             ii = yat == y
@@ -449,8 +473,8 @@ class cpois(ExtendedFamily):
                 mus = np.exp((sc.gammaln(f1 + 1) - sc.gammaln(f0 + 1)) / (f1 - f0))
                 d[ii] = _dppois(y0, y1, mus)
         # right or left censored saturated log likelihoods are zero
-        return dict(ls=float(np.sum(d)), lsth1=np.zeros(1), LSTH1=np.zeros((n, 1)),
-                    lsth2=np.zeros((1, 1)))
+        return dict(ls=float(np.sum(d * w)),  # mgcv 1.9-5: sum(d) (deviation)
+                    lsth1=np.zeros(1), LSTH1=np.zeros((n, 1)), lsth2=np.zeros((1, 1)))
 
     def initialize(self, y, weights) -> InitResult:
         return _initialize(self, y, weights)
@@ -1192,17 +1216,20 @@ class bcg(_Censored):
 
 
 def _log1pexp(x):
-    """clog's ``log1pexp``. Replicates mgcv 1.9-5, which takes exp(x) for all x <= 37
-    before the other cases (so 33.3 < x <= 37 gives exp(x), not log(1 + e^x))."""
+    """clog's ``log1pexp``: log(1 + e^x) without overflow.
+
+    Deliberate deviation: mgcv 1.9-5's first case is ``x <= 37`` instead of ``x <= -37``;
+    the later cases overwrite it up to 33.3, which leaves e^x for 33.3 < x <= 37. An
+    observation 33.3 to 37 scale units below its fitted value then gets a deviance of order
+    1e15, and fits with such outliers fail or go wrong."""
     x = _arr(x)
     result = x.copy()
-    with np.errstate(over="ignore"):
-        ii = x <= 37
-        result[ii] = np.exp(x[ii])
-        ii = (-37 < x) & (x <= 18)
-        result[ii] = np.log1p(np.exp(x[ii]))
-        ii = (18 < x) & (x <= 33.3)
-        result[ii] = x[ii] + np.exp(-x[ii])
+    ii = x <= -37
+    result[ii] = np.exp(x[ii])
+    ii = (-37 < x) & (x <= 18)
+    result[ii] = np.log1p(np.exp(x[ii]))
+    ii = (18 < x) & (x <= 33.3)
+    result[ii] = x[ii] + np.exp(-x[ii])
     return result
 
 

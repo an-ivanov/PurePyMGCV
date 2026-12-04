@@ -1,0 +1,42 @@
+--- a/mgcv/R/efam.r
++++ b/mgcv/R/efam.r
+@@ -382,7 +382,7 @@
+       
+       ii <- which(yat == Inf) ## right censored
+       if (length(ii)) d[ii] <- -2*ppois(y[ii],mu[ii],lower.tail=FALSE,log.p=TRUE)
+-      d
++      d*wt ## prior weights scale each observation's contribution
+     } ## dev.resids cpois
+     
+     Dd <- function(y, mu, theta, wt, level=0) {
+@@ -436,9 +436,9 @@
+         } 
+       } ## lt TRUE/FALSE
+       
+-      r <- list(Dmu=-2*(f1-1),Dmu2=-2*(f2-f1^2)); r$EDmu2 = r$Dmu2
+-      if (level>0) r$Dmu3 <-  -2*(f3 - 3*f1*f2 + 2*f1^3)
+-      if (level>1) r$Dmu4 <- -2*(f4 - 4*f3*f1 + 12*f1^2*f2 - 3*f2^2 - 6*f1^4)
++      r <- list(Dmu=-2*wt*(f1-1),Dmu2=-2*wt*(f2-f1^2)); r$EDmu2 = r$Dmu2
++      if (level>0) r$Dmu3 <-  -2*wt*(f3 - 3*f1*f2 + 2*f1^3)
++      if (level>1) r$Dmu4 <- -2*wt*(f4 - 4*f3*f1 + 12*f1^2*f2 - 3*f2^2 - 6*f1^4)
+       r
+     } ## Dd cpois
+ 
+@@ -461,7 +461,7 @@
+         if (length(ii)) d[ii] <- ppois(y[ii],mu[ii],log.p=TRUE)
+         ii <- which(yat == Inf) ## right censored
+         if (length(ii)) d[ii] <- ppois(y[ii],mu[ii],lower.tail=FALSE,log.p=TRUE)
+-        -2*sum(d) ## -2*log likelihood
++        -2*sum(d*wt) ## -2*log likelihood
+     } ## AIC cpois
+     
+     ls <- function(y,w,theta,scale) {
+@@ -484,7 +484,7 @@
+ 	  #log(ppois(y1,mus)-ppois(y0,mus))  ## log saturated likelihood
+        }
+        ## right or left censored saturated log likelihoods are zero.
+-       list(ls=sum(d), ## saturated log likelihood
++       list(ls=sum(d*w), ## saturated log likelihood
+             lsth1=0, ## first deriv vector w.r.t theta - last element relates to scale, if free
+ 	    LSTH1=matrix(d1,ncol=1),
+             lsth2=0) ## Hessian w.r.t. theta, last row/col relates to scale, if free

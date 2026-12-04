@@ -1,0 +1,29 @@
+mgcv 1.9.5 
+
+y ~ fac + te(x0, x1) + s(x2, by = fac) + s(x3), nb(): te has two penalties
+  iter  3: penalty used       1.8761   penalty of these coefficients       1.8761
+  iter  4: penalty used      2.58891   penalty of these coefficients      2.58891
+  iter  5: penalty used      2.68037   penalty of these coefficients      2.68037
+  iter  6: penalty used      2.70556   penalty of these coefficients      2.70556
+  iter  7: penalty used      2.70928   penalty of these coefficients      2.70928
+  iter  8: penalty used      2.71051   penalty of these coefficients      2.71051
+  iter  9: penalty used      2.71068   penalty of these coefficients      2.71068
+  iter 10: penalty used      2.71074   penalty of these coefficients      2.71074
+the same with poisson():
+  iter  3: penalty used      10.9912   penalty of these coefficients      10.9912
+  iter  4: penalty used      12.0414   penalty of these coefficients      12.0414
+  iter  5: penalty used      12.3586   penalty of these coefficients      12.3586
+  iter  6: penalty used       12.377   penalty of these coefficients       12.377
+  iter  7: penalty used      12.3776   penalty of these coefficients      12.3776
+  iter  8: penalty used      12.3776   penalty of these coefficients      12.3776
+y ~ fac + s(x0) + s(x1) + s(x2, by = fac) + s(x3), nb(): one penalty per block
+  iter  3: penalty used      1.23568   penalty of these coefficients      1.23568
+  iter  4: penalty used      1.64104   penalty of these coefficients      1.64104
+  iter  5: penalty used      1.66382   penalty of these coefficients      1.66382
+  iter  6: penalty used      1.66979   penalty of these coefficients      1.66979
+  iter  7: penalty used      1.67011   penalty of these coefficients      1.67011
+  iter  8: penalty used      1.67023   penalty of these coefficients      1.67023
+
+EXPECTED: the two columns agree (as for single-penalty blocks, and for tensors whenever
+ fast REML's stabilizing rotation of the tensor block happens to be the identity)
+iterations: 11 9 9 

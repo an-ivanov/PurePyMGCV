@@ -1,0 +1,6 @@
+mgcv 1.9.5 
+
+gam: max |residuals(g, 'working') - (y - mu) g'(mu)|: 5.107026e-15 
+bam: max |residuals(b, 'working') - (y - mu) g'(mu)|: 1.563311 
+bam: max |residuals(b, 'working') - residuals(b, 'deviance')|: 0 
+EXPECTED: working residuals (y - mu) g'(mu) for bam() fits too

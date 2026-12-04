@@ -1,0 +1,7 @@
+mgcv 1.9.5 
+
+bcg(theta = c(0.5, 2))$getTheta():      0.5000000 0.6931472 
+bcg(theta = c(0.5, 2))$getTheta(TRUE):  0.5 2.0 
+EXPECTED: 0.5 0.6931472 (lambda, log sigma), and 0.5 2 on the original scale
+
+gam(..., family = bcg(theta = c(0.5, 2))): ok, bcg(0.5,2) 

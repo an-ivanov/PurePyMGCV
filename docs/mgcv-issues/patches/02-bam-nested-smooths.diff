@@ -1,0 +1,11 @@
+--- a/mgcv/R/mgcv.r
++++ b/mgcv/R/mgcv.r
+@@ -691,7 +691,7 @@
+           } ## rank found
+ 
+           ## deal with any constraints (e.g. when not pre-absorbed)
+-	  if (!is.null(sm[[i]]$C)) sm[[i]]$C <- sm[[i]]$C[,-ind,drop=FALSE]
++	  if (is.matrix(sm[[i]]$C)) sm[[i]]$C <- sm[[i]]$C[,-ind,drop=FALSE] ## not 'sweep and drop' C = 0
+ 	  if (!is.null(sm[[i]]$Ain)) sm[[i]]$Ain <- sm[[i]]$Ain[,-ind,drop=FALSE]
+ 
+           if (!is.null(sm[[i]]$L)) {

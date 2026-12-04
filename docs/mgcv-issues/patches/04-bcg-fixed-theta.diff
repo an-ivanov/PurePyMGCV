@@ -1,0 +1,11 @@
+--- a/mgcv/R/efam.r
++++ b/mgcv/R/efam.r
+@@ -1492,7 +1492,7 @@
+         iniTheta <- theta
+ 	if (theta[2]<0) theta[2] <- log(-theta[2])
+       } else {  
+-        iniTheta <- c(theta[1],log(theta)) ## fixed theta supplied
++        iniTheta <- c(theta[1],log(theta[2])) ## fixed theta supplied
+         n.theta <- 0 ## signal that there are no theta parameters to estimate
+       } 
+   } else iniTheta <- c(1,0) ## inital working theta value

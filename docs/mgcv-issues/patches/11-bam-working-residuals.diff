@@ -1,0 +1,22 @@
+--- a/mgcv/R/bam.r
++++ b/mgcv/R/bam.r
+@@ -2804,11 +2804,15 @@
+ 
+   if (is.null(object$fitted.values)) object$fitted.values <- family$linkinv(object$linear.predictors)
+    
+-  object$residuals <- if (is.null(family$residuals)) sqrt(family$dev.resids(object$y,object$fitted.values,object$prior.weights)) * 
++  rsd <- if (is.null(family$residuals)) sqrt(family$dev.resids(object$y,object$fitted.values,object$prior.weights)) *
+                       sign(object$y-object$fitted.values) else residuals(object)
+-  if (rho!=0) object$std.rsd <- AR.resid(object$residuals,rho,object$model$"(AR.start)")
+-
+-  if (!efam || is.null(object$deviance)) object$deviance <- sum(object$residuals^2)
++  if (rho!=0) object$std.rsd <- AR.resid(rsd,rho,object$model$"(AR.start)")
++
++  if (!efam || is.null(object$deviance)) object$deviance <- sum(rsd^2)
++  ## working residuals, as gam() stores in object$residuals (residuals(b,"working"), partial residual plots)
++  object$residuals <- if (efam) {
++    dd <- dDeta(object$y,object$fitted.values,object$prior.weights,family$getTheta(),family,0)
++    -dd$Deta.Deta2 } else (object$y-object$fitted.values)/family$mu.eta(object$linear.predictors)
+   ## 'dev' is used in family$aic to estimate scale. That's standard and fine for Gaussian data, but
+   ## can lead to badly biased estimates for e.g. low count data with the Tweedie (see Fletcher Biometrika paper)
+   ## So set dev to give object $sig2 estimate when divided by sum(prior.weights)... 

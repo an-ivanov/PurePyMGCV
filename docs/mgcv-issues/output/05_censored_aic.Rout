@@ -1,0 +1,15 @@
+mgcv 1.9.5 
+
+(a) logLik: gaussian -845.9437   cnorm -559.3303   cnorm from -2 log lik = deviance - 2 ls: -846.1404 
+    sum of -2 log dnorm(y, mu, sd) at the cnorm fit: 1692.281   cnorm family$aic(): 1118.661 
+(b) AIC: full model 1161.4 (sd 2.051);  s(x0) only 1145.1 (sd 3.761)
+Analysis of Deviance Table
+
+Model 1: y ~ s(x0)
+Model 2: y ~ s(x0) + s(x1) + s(x2) + s(x3)
+  Resid. Df Resid. Dev     Df Deviance Pr(>Chi)
+1    395.22     1134.9                         
+2    376.82     1118.7 18.397   16.227   0.6032
+(c) clog family$aic() at the fitted values: 1379.157   at mu = 0: 1379.157 
+(d) cnorm aic, uncensored y = -1 and 1, mu = 0, sd = 1: 6.51992   -2 sum log dnorm: 5.675754   (mgcv uses -2 log pnorm(-1) for y = -1)
+(e) bcg aic: 13.07935   -2 log likelihood: 9.48481 

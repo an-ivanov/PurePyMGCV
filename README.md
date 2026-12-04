@@ -102,12 +102,25 @@ Dotted mgcv names become underscores (`se.fit` -> `se_fit`, `fitted.values` ->
   uncensored, `-Inf` left censored at `y` (`bcg`: 0), `Inf` right censored at `y`, and any
   other value is the other end of the interval holding the observation. The fitted
   object's `y` is the first column, with the second as `b.y.censor` (mgcv's
-  `attr(y, "censor")`). Two deliberate differences from mgcv 1.9-5. The AIC is -2 log
+  `attr(y, "censor")`). Five deliberate differences from mgcv 1.9-5. The AIC is -2 log
   likelihood: mgcv's `cnorm` and `bcg` AICs leave out the log standard deviation of the
   uncensored observations, and `clog`'s does not depend on the fitted values, so their
   `logLik`, `AIC()`, likelihood ratio tests in `anova` and the score `bam()` reports
-  (derived from the AIC) barely reflect the fit. And `bcg(theta=[lambda, sigma])` fixes
-  theta, as documented; mgcv 1.9-5 stores three values and its `gam()` fails.
+  (derived from the AIC) barely reflect the fit. `bcg(theta=[lambda, sigma])` fixes
+  theta, as documented; mgcv 1.9-5 stores three values and its `gam()` fails. `cpois`
+  uses the prior weights, which mgcv's ignores, and gives zero counts their expected
+  Fisher weights: mgcv's are 0, so its `bam()` without `discrete` leaves the zeros out and
+  does not converge, and its `gam()` edf and standard errors leave out their information.
+  And `clog` computes log(1 + e^x) correctly
+  for every x: mgcv 1.9-5 returns e^x for 33.3 < x <= 37, so its fits to data whose scale
+  is well above 1 fail or return deviances of 1e15 and more.
+* With `method="ML"`, while some working weight is exactly 0 (for example a censored point
+  far in the tail), mgcv 1.9-5 computes the gradient of the ML score wrongly (in
+  `MLpenalty1`), so its smoothing parameter search takes wrong steps; PurePyMGCV computes it
+  correctly (a deliberate difference). REML is not affected.
+* [`docs/mgcv-issues/`](docs/mgcv-issues/index.html) describes every mgcv 1.9-5 issue found
+  while porting, with an R example for each, its output, a proposed patch, and whether
+  PurePyMGCV follows mgcv or fixes it.
 * `summary`, `anova`, `predict` (`link`, `response`, `terms`, `iterms`, `lpmatrix`),
   `residuals`, `logLik`/`AIC`/`BIC`, `vcov`, `plot` (1-D, 2-D, random effects).
 * `bam()`: chunked QR fitting with `fREML`, `GCV.Cp`, `REML`, `ML`; AR1 errors (`rho`,

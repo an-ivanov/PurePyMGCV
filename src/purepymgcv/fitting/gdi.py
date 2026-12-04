@@ -202,8 +202,8 @@ def _gdiPK(X, E, Es, rS, z, raw, nind, Mp, rank_tol, deriv2, REML, type1=False):
         nulli = np.delete(nulli, drop)
     # mgcv calls mgcv_qr again with pivot1 still holding the rank QR's (0-based) pivots,
     # which dgeqp3 reads as fixed leading columns: all but the one whose entry is 0 keep
-    # their order and are not pivoted. Matters for MLpenalty1 with zero weights (type 1),
-    # whose result depends on the parameter order.
+    # their order and are not pivoted. Harmless (the matrix has full column rank); followed
+    # so that the parameter order, hence the rounding, is mgcv's.
     qrR, tau1, pivot1 = pqr_fixed(np.vstack([R1, E]), pivot1[:rank])
     nulli = nulli[pivot1]
     dev_hess = None
@@ -507,9 +507,13 @@ def _ml_penalty1(Tk, Tkm, nulli, R, Q, nind, sp, rS, rank_tol, deriv, M0=0, X=No
                  type1=False):
     """ML version of log|X'WX+S| restricted to the penalty range space (``MLpenalty1``).
 
-    With ``type1`` (gdi2's type 1) K is formed as X_U1 P, X_U1 being X without the
-    penalty null space columns. As in mgcv 1.9-5, X_U1 is not given the column pivoting of
-    the QR of R_U1 that P comes from."""
+    With ``type1`` (gdi2's type 1, used when some weight is zero) K is formed as
+    X_U1 P, X_U1 being X without the penalty null space columns.
+
+    Deliberate deviation: mgcv 1.9-5 forms K from X_U1 without the column pivoting of the
+    QR of R_U1 that P = R^-1 comes from, so whenever that QR pivots, its derivatives of the
+    ML score disagree with the score itself (finite differences), and its Newton steps for
+    the smoothing parameters are wrong while a zero weight remains. X_U1 is pivoted here."""
     q = R.shape[0]
     drop = np.flatnonzero(nulli > 0)
     RU1 = np.delete(np.triu(R[:q, :q]), drop, axis=1)
@@ -518,7 +522,7 @@ def _ml_penalty1(Tk, Tkm, nulli, R, Q, nind, sp, rS, rank_tol, deriv, M0=0, X=No
     Ri = _rinv(qrU[:qM, :qM])
     use_X = type1 and not nind.size
     Qb = None if use_X else qr_qy(qrU, tauU, np.eye(q, qM), k=qM)
-    XU1 = np.delete(X, drop, axis=1) if type1 else None
+    XU1 = np.delete(X, drop, axis=1)[:, pivU] if type1 else None
     ldetI2D = 0.0
     if nind.size:
         IQrows = Q[nind, :]

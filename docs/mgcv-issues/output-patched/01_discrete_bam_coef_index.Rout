@@ -1,0 +1,14 @@
+mgcv 1.9.5 
+
+columns deleted from the tensor (dinfo$drop, full coefficient numbering): 34 
+  s(x0)      first.para..last.para =  2..10   lpip =  2..10
+  te(x0,x1)  first.para..last.para = 11..33   lpip = 11..34
+  s(x2)      first.para..last.para = 34..42   lpip = 35..43
+
+OBSERVED
+  deviance: bam(discrete = TRUE) 1816.636    gam() 1816.493 
+  max |fitted(bam) - fitted(gam)|: 0.002421045 
+  max |fitted(bam) - predict(bam, discrete = FALSE)|: 1.8332e-11 
+EXPECTED: deviance close to gam()'s; fitted values equal to the model's own predictions
+
+tensor last: deviance bam 1816.636   gam 1816.493   max |fitted(bam) - predict(bam, discrete = FALSE)|: 1.833733e-11 

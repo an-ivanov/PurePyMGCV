@@ -1,0 +1,15 @@
+mgcv 1.9.5 
+
+parameters: lambda, log sd, 4 log smoothing parameters = 1.0000 0.0000 0.7167 0.4194 0.3463 0.2789 
+
+REML (working weights exactly 0: 1)
+  gradient returned:   142118.7422424 -41907.8071973     69.0739172     33.4598730   1269.0956596     10.6713092 
+  finite differences:  142118.7425694 -41907.8072024     69.0739165     33.4598739   1269.0956526     10.6713098 
+  max relative difference: 5.90779e-08 
+
+ML (working weights exactly 0: 1)
+  gradient returned:   142118.7119056 -41905.5810677     68.7212682     33.1164029   1268.7578204     10.3183705 
+  finite differences:  142118.7122329 -41905.5810731     68.7212674     33.1164038   1268.7578135     10.3183711 
+  max relative difference: 5.789224e-08 
+
+EXPECTED: the ML gradient agrees with finite differences, as the REML one does

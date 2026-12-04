@@ -1,0 +1,12 @@
+--- a/mgcv/R/bam.r
++++ b/mgcv/R/bam.r
+@@ -2486,7 +2486,8 @@
+         ## potentially each smoother model matrix can be made up of a sequence
+ 	## of row-tensor products, nead to loop over such sub blocks...
+         nsub <- if (!is.null(G$smooth[[i]]$ts)) length(G$smooth[[i]]$ts) else 1
+-	lp0 <- G$smooth[[i]]$first.para -1  ## offset for start of coeffs for this sub block 
++	lp0 <- G$smooth[[i]]$first.para - 1 + length(drop) ## offset for start of coeffs for this sub block
++        ## (in the coefficient vector before the deletions in 'drop') 
+  	for (sb in 1:nsub) { ## loop over sub-blocks
+ 	  np <- 1 ## compute number of sub-block coeffs 
+           ts[kb] <- k;names(ts)[kb] <- G$smooth[[i]]$label

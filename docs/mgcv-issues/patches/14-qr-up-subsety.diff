@@ -1,0 +1,11 @@
+--- a/mgcv/R/bam.r
++++ b/mgcv/R/bam.r
+@@ -86,7 +86,7 @@
+     rownames(X) <- NULL
+     if (is.null(arg$coef)) eta1 <- arg$eta[ind] else eta[ind] <- eta1 <- drop(X%*%arg$coef) + arg$offset[ind]
+     mu <- arg$linkinv(eta1) 
+-    y <- if (is.null(arg$family$subset)) arg$G$y[ind] else arg$family$subset(arg$G$y,ind) ## arg$G$model[[arg$response]] 
++    y <- if (is.null(arg$family[["subsety"]])) arg$G$y[ind] else arg$family$subsety(arg$G$y,ind) ## arg$G$model[[arg$response]] 
+     weights <- arg$G$w[ind]
+     if (efam) { ## extended family case
+        dd <- dDeta(y,mu,weights,theta=arg$theta,arg$family,0)

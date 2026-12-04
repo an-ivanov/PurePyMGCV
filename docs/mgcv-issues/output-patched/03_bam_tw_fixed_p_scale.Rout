@@ -1,0 +1,10 @@
+mgcv 1.9.5 
+
+true phi = 0.5
+  OBSERVED bam(tw(theta = 1.3))$sig2 = 0.4425935, discrete = 0.4425908
+  EXPECTED close to gam(tw(theta = 1.3))$sig2 = 0.4599 (bam with p estimated: p = 1.390, sig2 = 0.3915)
+true phi = 2.0
+  OBSERVED bam(tw(theta = 1.3))$sig2 = 1.8022649, discrete = 1.8021834
+  EXPECTED close to gam(tw(theta = 1.3))$sig2 = 1.8433 (bam with p estimated: p = 1.303, sig2 = 1.7997)
+
+(p - a)/(b - p) with p = 1.3, a = 1.01, b = 1.99: 0.4202899

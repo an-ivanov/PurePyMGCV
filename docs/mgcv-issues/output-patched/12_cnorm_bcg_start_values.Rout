@@ -1,0 +1,5 @@
+mgcv 1.9.5 
+
+cnorm(theta = -2)$getTheta():     0.6931472    documented: 0.6931472 
+bcg(theta = c(1, -2))$getTheta(): 1.0000000 0.6931472    documented: 1.0000000 0.6931472 
+clog(theta = -2)$getTheta():      0.6931472    documented: 0.6931472 

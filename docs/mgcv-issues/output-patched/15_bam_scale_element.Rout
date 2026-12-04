@@ -1,0 +1,7 @@
+mgcv 1.9.5 
+
+bam gaussian         $scale = 1.11822     $sig2 = 1.11822
+bam Gamma            $scale = 0.2767327   $sig2 = 0.2767327
+bam Gamma discrete   $scale = 0.2767327   $sig2 = 0.2767327
+gam Gamma            $scale = 0.2768697   $sig2 = 0.2768697
+EXPECTED: $scale equal to $sig2

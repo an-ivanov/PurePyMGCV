@@ -1,0 +1,6 @@
+mgcv 1.9.5   OPENBLAS_NUM_THREADS = 1 
+smoothing parameters: 2.14e+00 2.83e+05 1.88e-01 3.96e+00   fREML score: 40064.24077   edf: 86.8356 
+mgcv 1.9.5   OPENBLAS_NUM_THREADS = 2 
+smoothing parameters:  2.125  0.186 93.350  3.950   fREML score: 40067.65983   edf: 89.3737 
+mgcv 1.9.5   OPENBLAS_NUM_THREADS = 24 
+smoothing parameters: 2.097 2.768 0.199 3.991   fREML score: 40085.80117   edf: 109.186 

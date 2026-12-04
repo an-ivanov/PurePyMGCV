@@ -1,0 +1,37 @@
+mgcv 1.9.5 
+
+y ~ fac + te(x0, x1) + s(x2, by = fac) + s(x3), nb(): te has two penalties
+  iter  3: penalty used      80800.9   penalty of these coefficients       1.8761
+  iter  4: penalty used       504057   penalty of these coefficients      2.58891
+  iter  5: penalty used  5.05769e+06   penalty of these coefficients      2.66324
+  iter  6: penalty used       215898   penalty of these coefficients      2.66976
+  iter  7: penalty used  2.13533e+06   penalty of these coefficients      2.68804
+  iter  8: penalty used       270192   penalty of these coefficients      2.70134
+  iter  9: penalty used  2.05476e+06   penalty of these coefficients      2.70874
+  iter 10: penalty used  2.44078e+06   penalty of these coefficients      2.70987
+  iter 11: penalty used   2.9568e+06   penalty of these coefficients      2.70995
+  iter 12: penalty used       384452   penalty of these coefficients      2.71017
+  iter 13: penalty used  5.10736e+06   penalty of these coefficients      2.71052
+  iter 14: penalty used  5.07163e+06   penalty of these coefficients      2.71064
+  iter 15: penalty used       141125   penalty of these coefficients      2.71072
+  iter 16: penalty used  2.48468e+06   penalty of these coefficients      2.71075
+the same with poisson():
+  iter  3: penalty used  7.90154e+06   penalty of these coefficients      10.9912
+  iter  4: penalty used  3.68954e+06   penalty of these coefficients      12.0414
+  iter  5: penalty used  3.44695e+06   penalty of these coefficients      12.2586
+  iter  6: penalty used  2.30067e+06   penalty of these coefficients      12.3386
+  iter  7: penalty used  3.68542e+06   penalty of these coefficients      12.3762
+  iter  8: penalty used  1.23097e+06   penalty of these coefficients       12.377
+  iter  9: penalty used       875840   penalty of these coefficients      12.3776
+  iter 10: penalty used       427671   penalty of these coefficients      12.3776
+y ~ fac + s(x0) + s(x1) + s(x2, by = fac) + s(x3), nb(): one penalty per block
+  iter  3: penalty used      1.23568   penalty of these coefficients      1.23568
+  iter  4: penalty used      1.64104   penalty of these coefficients      1.64104
+  iter  5: penalty used      1.66382   penalty of these coefficients      1.66382
+  iter  6: penalty used      1.66979   penalty of these coefficients      1.66979
+  iter  7: penalty used      1.67011   penalty of these coefficients      1.67011
+  iter  8: penalty used      1.67023   penalty of these coefficients      1.67023
+
+EXPECTED: the two columns agree (as for single-penalty blocks, and for tensors whenever
+ fast REML's stabilizing rotation of the tensor block happens to be the identity)
+iterations: 16 11 9 

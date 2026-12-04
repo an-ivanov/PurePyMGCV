@@ -18,19 +18,47 @@ fixaic <- function(fam) {
   }
   fam
 }
-## 2. bcg(theta = c(lambda, sigma)) with sigma > 0 fixes theta at c(lambda, log(sigma)); mgcv
-##    1.9-5 stores c(lambda, log(c(lambda, sigma))) (three values) and gam() then fails.
-bcg_fixed <- local({
-  src <- deparse(mgcv::bcg, width.cutoff = 500L,
-                 control = c("keepNA", "keepInteger", "niceNames", "showAttributes", "digits17"))
-  hits <- sum(lengths(regmatches(src, gregexpr("iniTheta <- c(theta[1], log(theta))", src, fixed = TRUE))))
-  stopifnot(hits == 1)
-  src <- gsub("iniTheta <- c(theta[1], log(theta))", "iniTheta <- c(theta[1], log(theta[2]))", src,
-              fixed = TRUE)
+## The others edit the family's source: each substitution must occur exactly n times, unless
+## mgcv already has the fix (only the replacement occurs: e.g. mgcv built with the patches in
+## docs/mgcv-issues/patches, which give the same values).
+patch_mgcv <- function(f, subs) {
+  src <- paste(deparse(f, width.cutoff = 500L,
+                       control = c("keepNA", "keepInteger", "niceNames", "showAttributes", "digits17")),
+               collapse = "\n")
+  count <- function(s) lengths(regmatches(src, gregexpr(s, src, fixed = TRUE)))
+  for (s in subs) {
+    hits <- count(s$from)
+    if (hits == 0 && count(s$to) > 0) next
+    if (hits != s$n) stop(sprintf("'%s' occurs %d times, not %d", s$from, hits, s$n))
+    src <- gsub(s$from, s$to, src, fixed = TRUE)
+  }
   g <- eval(parse(text = src))
   environment(g) <- asNamespace("mgcv")
   g
-})
+}
+sub1 <- function(from, to, n = 1) list(from = from, to = to, n = n)
+## 2. bcg(theta = c(lambda, sigma)) with sigma > 0 fixes theta at c(lambda, log(sigma)); mgcv
+##    1.9-5 stores c(lambda, log(c(lambda, sigma))) (three values) and gam() then fails.
+bcg_patched <- patch_mgcv(mgcv::bcg, list(sub1("iniTheta <- c(theta[1], log(theta))",
+                                               "iniTheta <- c(theta[1], log(theta[2]))")))
+## 3. clog's log1pexp(x) is log(1 + e^x) for every x: mgcv 1.9-5 tests x <= 37 instead of
+##    x <= -37 (three copies in clog), which leaves e^x for 33.3 < x <= 37.
+clog_patched <- patch_mgcv(mgcv::clog, list(sub1("which(x <= 37)", "which(x <= -37)", 3)))
+## 4. cpois uses the prior weights: mgcv 1.9-5's dev.resids, Dd, aic and ls ignore them.
+## 5. cpois's Fisher weights (EDmu2) are positive: the expected 2 wt/mu for uncensored
+##    observations and left censoring below 1. mgcv 1.9-5's are the observed Dmu2, 0 for zero
+##    counts, so bam()'s chunked fit drops them (and never converges) and gam()'s edf and Vp
+##    leave out their information.
+cpois_patched <- patch_mgcv(mgcv::cpois, list(
+  sub1("r$EDmu2 = r$Dmu2\n", paste0("r$EDmu2 = r$Dmu2\n        ii <- c(iu, il[y[il] < 1])\n",
+                                    "        if (length(ii)) r$EDmu2[ii] <- 2 * wt[ii]/mu[ii]\n")),
+  sub1("lower.tail = FALSE, log.p = TRUE)\n        d\n", "lower.tail = FALSE, log.p = TRUE)\n        d * wt\n"),
+  sub1("list(Dmu = -2 * (f1 - 1), Dmu2 = -2 * (f2 - f1^2))",
+       "list(Dmu = -2 * wt * (f1 - 1), Dmu2 = -2 * wt * (f2 - f1^2))"),
+  sub1("r$Dmu3 <- -2 * (", "r$Dmu3 <- -2 * wt * ("),
+  sub1("r$Dmu4 <- -2 * (", "r$Dmu4 <- -2 * wt * ("),
+  sub1("-2 * sum(d)", "-2 * sum(d * wt)"),
+  sub1("list(ls = sum(d),", "list(ls = sum(d * w),")))
 
 cens_df <- function(y, d, cols) {
   out <- data.frame(y0 = y[, 1], y1 = ifelse(is.finite(y[, 2]), y[, 2], 0),
@@ -148,11 +176,39 @@ y[ii, 1] <- yy[ii] - runif(length(ii))
 y[ii, 2] <- yy[ii] + runif(length(ii))
 dat$y <- y
 out$data_clog <- cens_df(y, dat, xs)
-out$clog_mixed <- fitinfo(gam(f, family = fixaic(clog()), data = dat, method = "REML"), nd)
-out$clog_ml <- fitinfo(gam(f, family = fixaic(clog()), data = dat, method = "ML"), nd)
-out$clog_fixed <- fitinfo(gam(f, family = fixaic(clog(theta = 1.2)), data = dat, method = "REML"), nd)
-out$clog_start <- fitinfo(gam(f, family = fixaic(clog(theta = -2)), data = dat, method = "REML"), nd)
-out$clog_wt <- fitinfo(gam(f, family = fixaic(clog()), data = dat, weights = wts, method = "REML"), nd)
+out$clog_mixed <- fitinfo(gam(f, family = fixaic(clog_patched()), data = dat, method = "REML"), nd)
+out$clog_ml <- fitinfo(gam(f, family = fixaic(clog_patched()), data = dat, method = "ML"), nd)
+out$clog_fixed <- fitinfo(gam(f, family = fixaic(clog_patched(theta = 1.2)), data = dat, method = "REML"), nd)
+out$clog_start <- fitinfo(gam(f, family = fixaic(clog_patched(theta = -2)), data = dat, method = "REML"), nd)
+out$clog_wt <- fitinfo(gam(f, family = fixaic(clog_patched()), data = dat, weights = wts, method = "REML"), nd)
+
+## censored logistic with outliers 30 to 42 units below the curve: early iterations (scale near
+## 1) put some 33.3 to 37 scale units below their fitted values (deviation 3; with mgcv 1.9-5's
+## clog, gam() fails, "inner loop 3; can't correct step size", and discrete bam() returns a
+## deviance of 2.7e16 with the scale left at 1)
+set.seed(7)
+dat <- gamSim(1, n = 400, scale = 1, verbose = FALSE)
+yy <- dat$f + rlogis(400, 0, 1)
+io <- seq(20, 400, by = 40)
+yy[io] <- dat$f[io] - c(30, 32, 33, 34, 35, 36, 37, 38, 40, 42)
+y <- cbind(yy, yy)
+ii <- setdiff(seq(3, 400, by = 4), io)
+y[ii, 1] <- yy[ii] - runif(length(ii))
+y[ii, 2] <- yy[ii] + runif(length(ii))
+dat$y <- y
+out$data_clog_outlier <- cens_df(y, dat, xs)
+out$clog_outlier <- fitinfo(gam(f, family = fixaic(clog_patched()), data = dat, method = "REML"), nd)
+
+## censored logistic, plain logistic data with scale 20 (deviation 3: the first iterations, at
+## scale 1, put observations in the faulty range; with mgcv 1.9-5's clog gam() fails and
+## discrete bam() returns a deviance of 2.9e16 with the scale left at 1)
+set.seed(8)
+dat <- gamSim(1, n = 400, scale = 1, verbose = FALSE)
+yy <- 20 * (dat$f + rlogis(400, 0, 1))
+y <- cbind(yy, yy)
+dat$y <- y
+out$data_clog_scaled <- cens_df(y, dat, xs)
+out$clog_scaled <- fitinfo(gam(f, family = fixaic(clog_patched()), data = dat, method = "REML"), nd)
 
 ## censored Poisson (the ?cpois example, smaller)
 set.seed(6)
@@ -170,12 +226,15 @@ yv <- dat$y
 dat$y <- y
 out$data_cpois <- cbind(cens_df(y, dat, xs), yv = yv)
 fc <- y ~ s(x0, bs = "cr") + s(x1, bs = "cr") + s(x2, bs = "cr") + s(x3, bs = "cr")
-out$cpois_cens <- fitinfo(gam(fc, family = cpois(), data = dat, method = "REML"), nd)
-out$cpois_ml <- fitinfo(gam(fc, family = cpois(), data = dat, method = "ML"), nd)
-out$cpois_sqrt <- fitinfo(gam(fc, family = cpois(link = "sqrt"), data = dat, method = "REML"), nd)
+out$cpois_cens <- fitinfo(gam(fc, family = cpois_patched(), data = dat, method = "REML"), nd)
+out$cpois_ml <- fitinfo(gam(fc, family = cpois_patched(), data = dat, method = "ML"), nd)
+out$cpois_sqrt <- fitinfo(gam(fc, family = cpois_patched(link = "sqrt"), data = dat, method = "REML"), nd)
+wts_cpois <- rep(c(1, 2, 0.5, 1), 150) ## deviation 4
+out$weights_cpois <- wts_cpois
+out$cpois_wt <- fitinfo(gam(fc, family = cpois_patched(), data = dat, weights = wts_cpois, method = "REML"), nd)
 dv <- dat
 dv$y <- yv
-out$cpois_vector <- fitinfo(gam(fc, family = cpois(), data = dv, method = "REML"), nd)
+out$cpois_vector <- fitinfo(gam(fc, family = cpois_patched(), data = dv, method = "REML"), nd)
 
 ## Box-Cox Gaussian (the ?bcg example)
 set.seed(3)
@@ -196,7 +255,7 @@ out$data_bcg <- cbind(cens_df(yb, dat, xs), yv = yv)
 out$bcg_cens <- fitinfo(gam(f, family = fixaic(bcg()), data = dat, method = "REML"), nd)
 out$bcg_ml <- fitinfo(gam(f, family = fixaic(bcg()), data = dat, method = "ML"), nd)
 out$bcg_start <- fitinfo(gam(f, family = fixaic(bcg(theta = c(0.5, -1))), data = dat, method = "REML"), nd)
-out$bcg_fixed <- fitinfo(gam(f, family = fixaic(bcg_fixed(theta = c(0.3, 0.9))), data = dat,
+out$bcg_fixed <- fitinfo(gam(f, family = fixaic(bcg_patched(theta = c(0.3, 0.9))), data = dat,
                              method = "REML"), nd)
 
 ## bam(), chunked and discrete
@@ -211,11 +270,20 @@ out$bam_cnorm_wt_off_discrete <- fitinfo(bam(y ~ s(x0) + s(x2) + offset(off), fa
                                              data = dat, weights = wts, discrete = TRUE), nd)
 out$bam_cnorm_chunk100 <- fitinfo(bam(fb, family = fixaic(cnorm()), data = dat, chunk.size = 100), nd)
 dat <- mk(out$data_clog)
-out$bam_clog_chunked <- fitinfo(bam(fb, family = fixaic(clog()), data = dat), nd)
-out$bam_clog_discrete <- fitinfo(bam(fb, family = fixaic(clog()), data = dat, discrete = TRUE), nd)
+out$bam_clog_chunked <- fitinfo(bam(fb, family = fixaic(clog_patched()), data = dat), nd)
+out$bam_clog_discrete <- fitinfo(bam(fb, family = fixaic(clog_patched()), data = dat, discrete = TRUE), nd)
+dat <- mk(out$data_clog_outlier) ## (the chunked fit warns of possible divergence in fast.REML.fit)
+out$bam_clog_outlier_discrete <- fitinfo(bam(fb, family = fixaic(clog_patched()), data = dat, discrete = TRUE),
+                                         nd)
+dat <- mk(out$data_clog_scaled)
+out$bam_clog_scaled_discrete <- fitinfo(bam(fb, family = fixaic(clog_patched()), data = dat, discrete = TRUE),
+                                        nd)
 dat <- mk(out$data_cpois)
-out$bam_cpois_chunked <- fitinfo(bam(fc, family = cpois(), data = dat), nd)
-out$bam_cpois_discrete <- fitinfo(bam(fc, family = cpois(), data = dat, discrete = TRUE), nd)
+out$bam_cpois_chunked <- fitinfo(bam(fc, family = cpois_patched(), data = dat), nd)
+out$bam_cpois_discrete <- fitinfo(bam(fc, family = cpois_patched(), data = dat, discrete = TRUE), nd)
+out$bam_cpois_wt_chunked <- fitinfo(bam(fc, family = cpois_patched(), data = dat, weights = wts_cpois), nd)
+out$bam_cpois_wt_discrete <- fitinfo(bam(fc, family = cpois_patched(), data = dat, weights = wts_cpois,
+                                         discrete = TRUE), nd)
 dat <- mk(out$data_bcg)
 out$bam_bcg_chunked <- fitinfo(bam(fb, family = fixaic(bcg()), data = dat), nd)
 out$bam_bcg_discrete <- fitinfo(bam(fb, family = fixaic(bcg()), data = dat, discrete = TRUE), nd)

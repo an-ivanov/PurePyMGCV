@@ -1,0 +1,12 @@
+--- a/mgcv/R/bam.r
++++ b/mgcv/R/bam.r
+@@ -2224,7 +2224,8 @@
+             stop("family not recognized")
+     family <- fix.family(fix.family.ls(family)) ## apply any general family patches (e.g. gaussian log link initialization)  
+     if (family$family=="gaussian"&&family$link=="identity") am <- TRUE else am <- FALSE
+-    if (scale==0) { if (family$family %in% c("poisson","binomial")) scale <- 1 else scale <- -1} 
++    if (scale==0) { if (family$family %in% c("poisson","binomial")||
++                    (inherits(family,"extended.family")&&is.null(family[["scale"]]))) scale <- 1 else scale <- -1} 
+     if (!method%in%c("fREML","GACV.Cp","GCV.Cp","REML",
+                     "ML","P-REML","P-ML","NCV")) stop("un-supported smoothness selection method")
+     if (is.logical(discrete)) {

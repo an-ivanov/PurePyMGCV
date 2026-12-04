@@ -1,0 +1,8 @@
+mgcv 1.9.5 
+
+gam():               ok, deviance 6021.571 
+bam(discrete=TRUE):  ok, deviance 6021.955 
+bam():               ERROR: incorrect number of dimensions 
+
+smoothCon(..., sparse.cons = -1)$C = 0   is.matrix: FALSE 
+smoothCon(..., sparse.cons =  0)$C = NULL 

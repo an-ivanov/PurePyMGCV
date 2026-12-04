@@ -1,0 +1,6 @@
+mgcv 1.9.5 
+
+family elements containing 'subset': subsety 
+is.function(fam$subset):       TRUE  ($ partial matching of 'subsety')
+is.null(fam[["subset"]]):      TRUE 
+warning: partial match of 'subset' to 'subsety' 

@@ -40,6 +40,11 @@ def dDeta(y, mu, wt, theta, fam, deriv=0) -> dict:
     """Derivatives of the deviance w.r.t. eta (and theta) from the family's derivatives
     w.r.t. mu, using the link derivative ratios g2g = g''/g'^2 etc. (mgcv ``dDeta``)."""
     r = fam.Dd(y, mu, theta, wt, level=deriv)
+    with np.errstate(divide="ignore", invalid="ignore"):  # 0/0 etc. give NaN silently, as in R
+        return _dDeta(r, mu, theta, fam, deriv)
+
+
+def _dDeta(r, mu, theta, fam, deriv):
     d = dict(Deta=0, Dth=0, Dth2=0, Deta2=0, EDeta2=0, Detath=0, Deta3=0, Deta2th=0, Detath2=0,
              Deta4=0, Deta3th=0, Deta2th2=0)
     if fam.link == "identity":  # no transformation needed

@@ -1,0 +1,11 @@
+mgcv 1.9.5 
+
+zero counts: 69 of 600 (no censoring)
+
+bam() (chunked, fREML):
+  poisson  iterations   7, deviance 652.0479, edf 12.806  
+  cpois    iterations 200, deviance 686.7518, edf 11.034  Warning: algorithm did not converge
+gam() (REML):
+  poisson  deviance 652.0469, edf 12.805, prediction se 0.096132 0.089533 0.095277
+  cpois    deviance 652.0468, edf 12.746, prediction se 0.095786 0.088744 0.097442
+EXPECTED: cpois gives poisson()'s fits (bam: same iterations and deviance), edf and standard errors

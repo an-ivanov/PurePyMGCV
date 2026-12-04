@@ -1,0 +1,22 @@
+--- a/mgcv/R/bam.r
++++ b/mgcv/R/bam.r
+@@ -624,7 +624,7 @@
+ 	  if (!is.null(family$scale) && scale<0 && iter<100&&method!="NCV") {
+ 	    #scale <- exp(theta[family$n.theta+1])
+ 	    phi.fixed <- TRUE ## signal not to re-estimate this
+-	    lsp0[n.sp+1] <- log.phi <- theta[family$n.theta+1] ## overwrite current scale estimate with better at iter=2
++	    lsp0[n.sp+1] <- log.phi <- theta[length(theta)] ## overwrite current scale estimate with better at iter=2
+ 	    Nstep[n.sp+1] <- 0 ## and don't use Newton step this time!
+ 	    theta <- theta[1:family$n.theta]
+ 	  }  
+@@ -1216,8 +1216,8 @@
+         }
+         #if (!is.null(family$scale) && scale1<0) {
+ 	if (!is.null(family$scale) && scale<0 && iter<100) {
+-	   object$scale <- exp(theta[family$n.theta+1]) ## overwrite current scale estimate with better at iter=2
+-	   phi.fixed <- TRUE;log.phi <- theta[family$n.theta+1] ## ensure fast.REML actually uses this
++	   object$scale <- exp(theta[length(theta)]) ## overwrite current scale estimate with better at iter=2
++	   phi.fixed <- TRUE;log.phi <- theta[length(theta)] ## ensure fast.REML actually uses this
+ 	   theta <- theta[1:family$n.theta]
+ 	}  
+         family$putTheta(theta)

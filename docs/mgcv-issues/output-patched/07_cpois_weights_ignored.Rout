@@ -1,0 +1,8 @@
+mgcv 1.9.5 
+
+OBSERVED max |coef(cpois, weights) - coef(cpois)|:     1.379694 
+         max |coef(poisson, weights) - coef(poisson)|: 1.379695 
+         cpois vs poisson without weights (no censoring here): 2.470626e-06 
+cpois()$dev.resids(y = 3, mu = 2, wt = 1) = 0.4327906   with wt = 10: 4.327906   poisson()$dev.resids with wt = 1 / 10: 0.4327906 / 4.327906 
+EXPECTED: weights act as for poisson (weights 2 = every observation twice)
+max |coef(cpois, weights 2) - coef(cpois, data twice)|: 6.661338e-15 

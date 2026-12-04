@@ -1,10 +1,12 @@
 """Parity of the censored families cpois, cnorm, bcg and clog with R mgcv 1.9-5, in gam()
 and bam() (fixture: make_fixtures_censored.R).
 
-The reference values for cnorm, bcg and clog come from mgcv with their AIC replaced by
--2 log likelihood (sum of the deviance residuals less twice the saturated log likelihood),
-and bcg's fixed theta stored as c(lambda, log(sigma)): PurePyMGCV's deliberate deviations
-(see test_censored_aic_is_minus_twice_log_likelihood and test_bcg_fixed_theta)."""
+The reference values come from mgcv with PurePyMGCV's deliberate deviations applied: the
+AIC of cnorm, bcg and clog replaced by -2 log likelihood (sum of the deviance residuals less
+twice the saturated log likelihood), bcg's fixed theta stored as c(lambda, log(sigma)), clog's
+log1pexp correct for 33.3 < x <= 37, and cpois using the prior weights and positive Fisher
+weights for zero counts (see test_censored_aic_is_minus_twice_log_likelihood,
+test_bcg_fixed_theta, test_clog_log1pexp, test_cpois_weights and test_cpois_fisher_weights)."""
 
 import warnings
 
@@ -24,6 +26,7 @@ FVC = "yv ~ s(x0, bs='cr') + s(x1, bs='cr') + s(x2, bs='cr') + s(x3, bs='cr')"
 FOFF = "cbind(y0, y1) ~ s(x0) + s(x1) + s(x2) + s(x3) + offset(off)"
 FX = "cbind(y0, y1) ~ fac + te(x0, x1) + s(x2, by=fac, bs='cr') + s(x3)"
 W = np.tile([1, 2, 0.5, 1], 100)
+W600 = np.tile([1, 2, 0.5, 1], 150)  # data_cpois
 DISC = {"discrete": True}
 
 
@@ -72,10 +75,13 @@ GAM_CASES = {  # formula, family, gam() arguments, data
     "clog_fixed": (F, lambda: mg.clog(theta=1.2), {"method": "REML"}, "data_clog"),
     "clog_start": (F, lambda: mg.clog(theta=-2), {"method": "REML"}, "data_clog"),
     "clog_wt": (F, lambda: mg.clog(), {"method": "REML", "weights": W}, "data_clog"),
+    "clog_outlier": (F, lambda: mg.clog(), {"method": "REML"}, "data_clog_outlier"),
+    "clog_scaled": (F, lambda: mg.clog(), {"method": "REML"}, "data_clog_scaled"),
     "cpois_cens": (FC, lambda: mg.cpois(), {"method": "REML"}, "data_cpois"),
     "cpois_ml": (FC, lambda: mg.cpois(), {"method": "ML"}, "data_cpois"),
     "cpois_sqrt": (FC, lambda: mg.cpois(link="sqrt"), {"method": "REML"}, "data_cpois"),
     "cpois_vector": (FVC, lambda: mg.cpois(), {"method": "REML"}, "data_cpois"),
+    "cpois_wt": (FC, lambda: mg.cpois(), {"method": "REML", "weights": W600}, "data_cpois"),
     "bcg_vector": (FV, lambda: mg.bcg(), {}, "data_bcg"),
     "bcg_cens": (F, lambda: mg.bcg(), {"method": "REML"}, "data_bcg"),
     "bcg_ml": (F, lambda: mg.bcg(), {"method": "ML"}, "data_bcg"),
@@ -92,12 +98,20 @@ BAM_CASES = {
     "bam_cnorm_chunk100": (F, lambda: mg.cnorm(), {"chunk_size": 100}, "data_mixed"),
     "bam_clog_chunked": (F, lambda: mg.clog(), {}, "data_clog"),
     "bam_clog_discrete": (F, lambda: mg.clog(), DISC, "data_clog"),
+    "bam_clog_outlier_discrete": (F, lambda: mg.clog(), DISC, "data_clog_outlier"),
+    "bam_clog_scaled_discrete": (F, lambda: mg.clog(), DISC, "data_clog_scaled"),
     "bam_cpois_chunked": (FC, lambda: mg.cpois(), {}, "data_cpois"),
     "bam_cpois_discrete": (FC, lambda: mg.cpois(), DISC, "data_cpois"),
+    "bam_cpois_wt_chunked": (FC, lambda: mg.cpois(), {"weights": W600}, "data_cpois"),
+    "bam_cpois_wt_discrete": (FC, lambda: mg.cpois(), {"weights": W600, **DISC}, "data_cpois"),
     "bam_bcg_chunked": (F, lambda: mg.bcg(), {}, "data_bcg"),
     "bam_bcg_discrete": (F, lambda: mg.bcg(), DISC, "data_bcg"),
 }
-LOOSE: dict[str, float] = {}
+# bcg_ml meets a zero working weight at its first outer iteration, where mgcv's ML
+# derivatives are wrong (see test_ml_gradient_with_zero_weight_matches_finite_differences):
+# its Newton path differs from ours, and the fits agree to the convergence tolerance, with
+# s(x3)'s smoothing parameter on a flat part of the criterion (log sp 10.7) differing by 1e-3.
+LOOSE: dict[str, float] = {"bcg_ml": 100.0}
 
 
 def _fit(fx, cases, name):
@@ -130,7 +144,7 @@ def test_censored_matches_mgcv(fx, name):
     assert rel(m.linear_predictors, r["linear_predictors"]) < 1e-8 * t
     rlsp = np.log(np.atleast_1d(r["sp"]))
     flat = rlsp > 10  # effectively infinite smoothing parameters: the criterion is flat
-    assert np.all(np.abs(np.log(m.sp) - rlsp) < np.where(flat, 1e-4, 1e-6 * t))
+    assert np.all(np.abs(np.log(m.sp) - rlsp) < np.where(flat, 1e-4 * t, 1e-6 * t))
     assert np.max(np.abs(m.edf - r["edf"])) < 1e-7 * t
     assert np.max(np.abs(m.edf1 - r["edf1"])) < 1e-7 * t
     if r.get("edf2") is not None:
@@ -252,6 +266,78 @@ def test_bcg_fixed_theta():
     assert mg.cnorm(theta=2).n_theta == 0 and mg.clog(theta=2).n_theta == 0
 
 
+def test_clog_log1pexp(fx, monkeypatch):
+    """Deliberate deviation: clog's log1pexp(x) is log(1 + e^x) for every x. mgcv 1.9-5's
+    first case is x <= 37 instead of x <= -37, which leaves e^x for 33.3 < x <= 37, so an
+    uncensored observation 34 scale units below its fitted value has deviance 2.3e15, not
+    65.2. Fits start at scale 1, so for data on a larger scale the first iterations meet
+    that range: on data_clog_scaled (logistic, scale 20) mgcv 1.9-5's gam() fails ("inner
+    loop 3; can't correct step size") and its discrete bam() returns deviance 2.9e16 with
+    the scale left at 1; on data_clog_outlier (ten outliers 30 to 42 units below the curve)
+    likewise. The parity cases on these data use mgcv with the fix."""
+    import purepymgcv.families.censored as cens
+
+    x = np.concatenate([np.linspace(-60, 60, 2401), [-37, 18, 33.3, 34, 36, 37]])
+    assert np.allclose(cens._log1pexp(x), np.logaddexp(0, x), rtol=1e-15, atol=0)
+    mu = np.array([20.0, 30, 34, 36, 40])
+    d = mg.clog().dev_resids(np.zeros(5), mu, np.ones(5), 0.0)  # scale e^0 = 1
+    assert np.allclose(d, 2 * (-2 * np.log(2) - mu + 2 * (mu + np.log1p(np.exp(-mu)))), rtol=1e-14)
+    # the fit passes through the range mgcv 1.9-5 gets wrong
+    seen = []
+    orig = cens._log1pexp
+
+    def spy(v):
+        v = np.asarray(v, dtype=float)
+        seen.append(int(np.sum((v > 33.3) & (v <= 37))))
+        return orig(v)
+
+    monkeypatch.setattr(cens, "_log1pexp", spy)
+    m = _fit(fx, GAM_CASES, "clog_scaled")
+    assert sum(seen) > 0
+    assert rel(m.coefficients, fx["clog_scaled"]["coefficients"]) < 1e-7
+
+
+def test_cpois_weights(fx):
+    """Deliberate deviation: cpois uses the prior weights, as poisson does, so weights of 2
+    give the fit to the duplicated data. mgcv 1.9-5's cpois ignores them (its weighted fit is
+    the unweighted one); the parity cases *cpois_wt* use mgcv with the fix."""
+    fam = mg.cpois()
+    d1 = fam.dev_resids(np.array([3.0]), np.array([2.0]), np.array([1.0]))[0]
+    assert fam.dev_resids(np.array([3.0]), np.array([2.0]), np.array([10.0]))[0] == pytest.approx(10 * d1, rel=1e-15)
+    assert d1 == pytest.approx(float(mg.poisson().dev_resids(np.array([3.0]), np.array([2.0]),
+                                                             np.array([1.0]))[0]), rel=1e-14)
+    d = cdata(fx, "data_cpois")
+    m2 = mg.gam(FC, data=d, family=mg.cpois(), weights=np.full(len(d), 2.0), method="REML")
+    mdup = mg.gam(FC, data=pd.concat([d, d], ignore_index=True), family=mg.cpois(), method="REML")
+    assert rel(m2.coefficients, mdup.coefficients) < 1e-9
+    assert m2.deviance == pytest.approx(mdup.deviance, rel=1e-10)
+    m1 = _fit(fx, GAM_CASES, "cpois_cens")  # unweighted
+    assert rel(_fit(fx, GAM_CASES, "cpois_wt").coefficients, m1.coefficients) > 1e-2
+
+
+def test_cpois_fisher_weights(fx):
+    """Deliberate deviation: cpois's Fisher weights (EDmu2) of uncensored observations are
+    the expected Poisson ones, 2 w/mu, as poisson's. mgcv 1.9-5's are the observed second
+    derivatives, 0 for zero counts: its chunked bam() then drops the zero counts and does
+    not converge (data_cpois: 200 iterations, deviance 657.6 against 632.1), and its gam()
+    computes the edf and Vp without them. Without censoring cpois now reproduces poisson();
+    the parity cases use mgcv with the fix."""
+    r = mg.cpois().Dd(np.array([0.0, 3.0]), np.array([2.0, 2.0]), None, np.array([1.0, 2.0]))
+    assert np.allclose(r["EDmu2"], [1.0, 2.0], rtol=1e-15)  # 2 w/mu
+    assert r["Dmu2"][0] == 0.0  # observed, at y = 0
+    d = cdata(fx, "data_cpois")
+    bp = mg.bam(FVC, data=d, family=mg.poisson())
+    bc = mg.bam(FVC, data=d, family=mg.cpois())
+    assert bc.iter == bp.iter < 20
+    assert bc.deviance == pytest.approx(bp.deviance, rel=1e-9)  # mgcv 1.9-5: 5% apart
+    assert rel(bc.fitted_values, bp.fitted_values) < 1e-8
+    gp = mg.gam(FVC, data=d, family=mg.poisson(), method="REML")
+    gc = mg.gam(FVC, data=d, family=mg.cpois(), method="REML")
+    nd = newdata(fx)
+    assert np.sum(gc.edf) == pytest.approx(np.sum(gp.edf), rel=1e-4)  # mgcv 1.9-5: 5e-3
+    assert rel(gc.predict(nd, se_fit=True)["se_fit"], gp.predict(nd, se_fit=True)["se_fit"]) < 1e-4
+
+
 @pytest.mark.parametrize("fit", ["gam", "bam", "bam_discrete"])
 def test_censored_family_object_not_modified(fx, fit):
     d = cdata(fx, "data_mixed")
@@ -316,3 +402,36 @@ def test_poisson_tail_helpers():
         np.log(sc.gammaincc(3.0, 3.0)), rel=1e-14)
     p = _dppois(np.array([1.5]), np.array([5.5]), np.array([3.0]))[0]
     assert p == pytest.approx(np.log(sc.gammaincc(6.0, 3.0) - sc.gammaincc(2.0, 3.0)), rel=1e-13)
+
+
+def test_ml_gradient_with_zero_weight_matches_finite_differences(fx, monkeypatch):
+    """Deliberate deviation: when some working weight is exactly 0, gdi2 uses its "type 1"
+    method, and mgcv 1.9-5's MLpenalty1 then forms K = X_U1 P without the column pivoting
+    of the QR that P comes from, so its derivatives of the ML score disagree with the score
+    (here by 174 in d/d log sigma). Ours agree with finite differences. The bcg ML fit's first
+    outer iteration has such a weight: a left censored observation 51 sd into the tail."""
+    import purepymgcv.fitting.outer as outer
+
+    calls = []
+    orig = outer.gam_fit3
+
+    def capture(*a, **k):
+        calls.append((a, dict(k)))
+        return orig(*a, **k)
+
+    monkeypatch.setattr(outer, "gam_fit3", capture)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        mg.gam(F, data=cdata(fx, "data_bcg"), family=mg.bcg(), method="ML")
+    a, k = calls[0]
+    lsp = np.array(a[2], dtype=float)
+    first = orig(*a, **k)
+    k0 = dict(k, deriv=0)
+    h = 1e-5
+    fd = np.empty(lsp.size)
+    for j in range(lsp.size):
+        e = np.zeros(lsp.size)
+        e[j] = h
+        fd[j] = (orig(a[0], a[1], lsp + e, *a[3:], **k0).REML
+                 - orig(a[0], a[1], lsp - e, *a[3:], **k0).REML) / (2 * h)
+    assert np.max(np.abs(first.REML1 - fd) / np.abs(fd)) < 1e-6

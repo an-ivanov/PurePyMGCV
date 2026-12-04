@@ -1,0 +1,20 @@
+--- a/mgcv/R/bam.r
++++ b/mgcv/R/bam.r
+@@ -1173,7 +1173,7 @@
+ 	    dev1 <- sum(dev.resids(G$y,linkinv(eta),G$w,theta0)) ## depends on theta, which will have changed
+           } else { dev1 <- dev }
+           if (method=="fREML") {
+-	    pcoef <- fit$beta
++	    pcoef <- Sl.repara(fit$rp,fit$beta,inverse=TRUE) ## undo fast.REML.fit's re-parameterization
+             Sb0 <- Sl.Sb(um$Sl,rho=log(object$full.sp),pcoef0)
+ 	    Sb <- Sl.Sb(um$Sl,rho=log(object$full.sp),pcoef)
+           } else {
+@@ -1202,7 +1202,7 @@
+       if (iter>1) { ## store coef and eta for divergence checking
+         coef0 <- coef
+ 	if (efam) theta0 <- theta ## theta used for determining step
+-	pcoef0 <- if (method=="fREML") fit$beta else coef
++	pcoef0 <- if (method=="fREML") Sl.repara(fit$rp,fit$beta,inverse=TRUE) else coef
+ 	eta0 <- eta
+ 	dev0 <- dev
+       }

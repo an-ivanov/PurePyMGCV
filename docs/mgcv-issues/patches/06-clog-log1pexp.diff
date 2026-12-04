@@ -1,0 +1,38 @@
+--- a/mgcv/R/efam.r
++++ b/mgcv/R/efam.r
+@@ -2175,7 +2175,7 @@
+ #################################################
+     log1pexp <- function(x) { ## compute log(1+e^x) safely
+       result <- x
+-      ii <- which(x<=37); result[ii] <- exp(x[ii])
++      ii <- which(x <= -37); result[ii] <- exp(x[ii])
+       ii <- which(-37<x & x<=18); result[ii] <- log1p(exp(x[ii]))
+       ii <- which(18<x & x<=33.3); result[ii] <- x[ii]+exp(-x[ii])
+       return(result)
+@@ -2233,7 +2233,7 @@
+   dev.resids <- function(y, mu, wt, theta=NULL) {
+     log1pexp <- function(x) { ## compute log(1+e^x) safely
+       result <- x
+-      ii <- which(x<=37); result[ii] <- exp(x[ii])
++      ii <- which(x <= -37); result[ii] <- exp(x[ii])
+       ii <- which(-37<x & x<=18); result[ii] <- log1p(exp(x[ii]))
+       ii <- which(18<x & x<=33.3); result[ii] <- x[ii]+exp(-x[ii])
+       return(result)
+@@ -2462,7 +2462,7 @@
+   aic <- function(y, mu, theta=NULL, wt, dev) {
+     log1pexp <- function(x) { ## compute log(1+e^x) safely
+       result <- x
+-      ii <- which(x<=37); result[ii] <- exp(x[ii])
++      ii <- which(x <= -37); result[ii] <- exp(x[ii])
+       ii <- which(-37<x & x<=18); result[ii] <- log1p(exp(x[ii]))
+       ii <- which(18<x & x<=33.3); result[ii] <- x[ii]+exp(-x[ii])
+       return(result)
+@@ -2518,7 +2518,7 @@
+   ls <- function(y, w, theta, scale) {
+     log1pexp <- function(x) { ## compute log(1+e^x) safely
+       result <- x
+-      ii <- which(x<=37); result[ii] <- exp(x[ii])
++      ii <- which(x <= -37); result[ii] <- exp(x[ii])
+       ii <- which(-37<x & x<=18); result[ii] <- log1p(exp(x[ii]))
+       ii <- which(18<x & x<=33.3); result[ii] <- x[ii]+exp(-x[ii])
+       return(result)
