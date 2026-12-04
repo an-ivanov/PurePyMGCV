@@ -11,6 +11,7 @@ processed in blocks of ``chunk_size``; only the p x p R factor of the
 
 from __future__ import annotations
 
+import copy
 import math
 import warnings
 
@@ -443,10 +444,14 @@ def bam_fit(G, mf, chunk_size, scale, gamma, method, rho=0.0, use_chol=False, in
 
 
 def _irls_blocks(G, mf, env, blocks, family, y, weights, offset, eta, wt, coef, use_chol,
-                 Xcache):
+                 Xcache, theta=None):
     """mgcv ``qr_up``: one IRLS step's working weights and the QR (or X'WX with
     ``use_chol``) of the weighted model matrix, accumulated over ``blocks``. Writes the
-    blocks' rows of ``eta`` and ``wt``. Returns (R, f, y_norm2, dev)."""
+    blocks' rows of ``eta`` and ``wt``. Returns (R, f, y_norm2, dev). ``theta``: the
+    extended family's theta (Fisher weights from the deviance derivatives)."""
+    efam = theta is not None
+    if efam:
+        from ..fitting.pirls4 import dDeta
     dev = 0.0
     R = f = None
     y_norm2 = 0.0
@@ -467,11 +472,19 @@ def _irls_blocks(G, mf, env, blocks, family, y, weights, offset, eta, wt, coef, 
         mu1 = family.linkinv(eta1)
         yb = y[ind]
         wb = weights[ind]
-        mev = family.mu_eta(eta1)
-        good = (wb > 0) & (mev != 0)
-        z = (eta1 - offset[ind]) + (yb - mu1) / mev
-        w = (wb * mev ** 2) / family.variance(mu1)
-        dev += float(np.sum(family.dev_resids(yb, mu1, wb)))
+        if efam:  # mgcv: no handling of infinities or of the wz case yet
+            with np.errstate(divide="ignore", invalid="ignore"):
+                dd = dDeta(yb, mu1, wb, theta, family, 0)
+                w = np.array(np.broadcast_to(dd["EDeta2"] * 0.5, yb.shape), dtype=np.float64)
+                z = (eta1 - offset[ind]) - dd["Deta_EDeta2"]
+            good = np.isfinite(z) & np.isfinite(w)
+            dev += float(np.sum(family.dev_resids(yb, mu1, wb, theta)))
+        else:
+            mev = family.mu_eta(eta1)
+            good = (wb > 0) & (mev != 0)
+            z = (eta1 - offset[ind]) + (yb - mu1) / mev
+            w = (wb * mev ** 2) / family.variance(mu1)
+            dev += float(np.sum(family.dev_resids(yb, mu1, wb)))
         w[~good] = 0
         wt[ind] = w
         sw = np.sqrt(w[good])
@@ -503,10 +516,76 @@ def bgam_fit(G, mf, chunk_size, scale, gamma, method, coef=None, control=None, u
             pool.shutdown()
 
 
+def _efam_preinitialize(family, y, scale):
+    """The start of mgcv's ``bgam.fit``/``bgam.fitd`` for an extended family: its
+    ``preinitialize`` (which may set theta and modify y) and the scale to use: 1 unless
+    the family has a scale parameter (tw), which is then estimated if ``scale < 0``.
+    Returns (y, scale)."""
+    pini = family.preinitialize(y) if family.preinitialize is not None else None
+    if pini:
+        if pini.get("Theta") is not None:
+            family.put_theta(pini["Theta"])
+        if pini.get("y") is not None:
+            y = pini["y"]
+    if family.ext_scale is None:
+        scale = 1.0
+    elif family.ext_scale >= 0:
+        scale = family.ext_scale
+    return y, scale
+
+
+def _efam_theta_step(family, theta, y, mu, weights, scale, it, scale_now):
+    """mgcv's theta (and log scale) update between bam() iterations (``estimate.theta``),
+    stored in the family. ``scale_now``: the current scale estimate, used when the scale
+    is not estimated with theta. Returns (theta, log_phi), log_phi None unless the scale
+    was estimated with theta.
+
+    Deliberate deviation: for a family with a scale parameter whose theta is fixed
+    (``tw(theta=p)``, family.n_theta = 0) mgcv 1.9-5 takes the scale from
+    ``theta[n.theta+1]``, theta's first element, so phi = (p - a)/(b - p) rather than the
+    estimated scale (appended last by ``estimate.theta``). We take the last element; with
+    theta estimated (n.theta = length(theta)) the two agree."""
+    from ..families.extended import estimate_theta
+
+    new_log_phi = None
+    if family.n_theta > 0 or (scale < 0 and it < 100):
+        scale1 = scale if (scale < 0 and it < 100) else scale_now
+        theta = estimate_theta(theta, family, y, mu, scale=scale1, wt=weights, tol=1e-7)
+    if family.ext_scale is not None and scale < 0 and it < 100:
+        k = theta.shape[0] - 1
+        new_log_phi = float(theta[k])
+        theta = theta[:k]
+    family.put_theta(theta)
+    return theta, new_log_phi
+
+
+def _efam_postproc(obj, family, y, weights, fitted, eta, offset, intercept, theta):
+    """The end of mgcv's ``bgam.fit``/``bgam.fitd`` for an extended family: the family's
+    label and (null) deviance from its ``postproc``."""
+    posr = family.postproc(y, weights, fitted, eta, offset, intercept) or {}
+    if posr.get("family") is not None:
+        family.family = posr["family"]
+    if posr.get("deviance") is not None:
+        obj["deviance"] = posr["deviance"]
+    if posr.get("null_deviance") is not None:
+        obj["null_deviance"] = posr["null_deviance"]
+    if obj.get("null_deviance") is None:
+        wm = float(np.sum(weights * y) / np.sum(weights))
+        obj["null_deviance"] = float(np.sum(family.dev_resids(y, np.full(y.shape[0], wm), weights,
+                                                              theta)))
+
+
 def _bgam_fit(G, mf, chunk_size, scale, gamma, method, coef, control, use_chol, in_out, env,
               cache_mb, T, pool):
     family = G.family
-    ini = family.initialize(G.y, G.w)
+    efam = family.is_extended
+    y = G.y
+    log_phi = None
+    if efam:  # theta is estimated between iterations (estimate.theta)
+        y, scale = _efam_preinitialize(family, y, scale)
+        if scale < 0:
+            log_phi = math.log(np.var(np.asarray(y, dtype=float), ddof=1) * 0.1)  # initial guess
+    ini = family.initialize(y, G.w)
     y = ini.y
     weights = ini.weights
     nobs = mf.n
@@ -529,19 +608,25 @@ def _bgam_fit(G, mf, chunk_size, scale, gamma, method, coef, control, use_chol, 
         from ..fitting import fast_reml as fr
 
         Sl = fr.sl_setup(G)
+    theta = theta0 = family.get_theta() if efam else None
     phi_fixed = scale > 0
-    log_phi = math.log(scale) if phi_fixed else None
+    if phi_fixed:
+        log_phi = math.log(scale)
     obj = None
     coef0 = pcoef0 = eta0 = None
     dev0 = None
     start = None
     wt = np.zeros(nobs)
     iter_ = 0
+
+    def dev_at(eta_, th):
+        return float(np.sum(family.dev_resids(y, family.linkinv(eta_), weights, th)))
+
     for iter_ in range(1, control.maxit + 1):
         devold = dev
         kk = 0
         while True:
-            args = (family, y, weights, offset, eta, wt, coef, use_chol, Xcache)
+            args = (family, y, weights, offset, eta, wt, coef, use_chol, Xcache, theta)
             if T == 1:
                 R, f, y_norm2, dev = _irls_blocks(G, mf, env, blocks, *args)
             else:
@@ -564,7 +649,11 @@ def _bgam_fit(G, mf, chunk_size, scale, gamma, method, coef, control, use_chol, 
             if kk > 0:
                 break
             if iter_ > 2:
-                dev1 = dev
+                if efam:  # the deviance depends on theta, which has changed since the step
+                    dev0 = dev_at(eta0, theta0)
+                    dev1 = dev_at(eta, theta0)
+                else:
+                    dev1 = dev
                 if method == "fREML":
                     from ..fitting import fast_reml as fr
 
@@ -581,8 +670,12 @@ def _bgam_fit(G, mf, chunk_size, scale, gamma, method, coef, control, use_chol, 
                     pcoef = (pcoef0 + pcoef) / 2
                     eta = (eta0 + eta) / 2
                     Sb = (Sb0 + Sb) / 2
-                    dev = float(np.sum(family.dev_resids(y, family.linkinv(eta), weights)))
-                    dev1 = dev
+                    if efam:
+                        dev = dev_at(eta, theta)
+                        dev1 = dev_at(eta, theta0)
+                    else:
+                        dev = float(np.sum(family.dev_resids(y, family.linkinv(eta), weights)))
+                        dev1 = dev
                     kk += 1
             if kk == 0:
                 break
@@ -590,23 +683,35 @@ def _bgam_fit(G, mf, chunk_size, scale, gamma, method, coef, control, use_chol, 
             break
         if iter_ > 1:
             coef0 = coef
+            if efam:
+                theta0 = theta  # theta used for determining the step
             pcoef0 = obj["fit"]["beta"] if method == "fREML" else coef
             eta0 = eta.copy()
             dev0 = dev
+        if efam and iter_ > 1:
+            theta, lp = _efam_theta_step(family, theta, y, family.linkinv(eta), weights, scale,
+                                         iter_, obj["scale"] if obj is not None else None)
+            if lp is not None:  # better than the current scale estimate: used from now on
+                obj["scale"] = math.exp(lp)
+                phi_fixed = True
+                log_phi = lp
         if method == "fREML":
-            lp = log_phi
-            if not phi_fixed:
-                if iter_ > 1:
-                    lp = math.log(obj["scale"])
-                elif coef is None or y_norm2 == 0:
-                    lp = math.log(np.var(np.asarray(G.y, dtype=float), ddof=1) * 0.05)
-                else:
-                    lp = math.log(y_norm2 / nobs)
+            if scale > 0:
+                lp = math.log(scale)
+            elif iter_ > 1:
+                lp = math.log(obj["scale"])
+            elif in_out is not None:
+                lp = math.log(in_out["scale"])
+            elif coef is None or y_norm2 == 0:
+                lp = math.log(np.var(np.asarray(y, dtype=float), ddof=1) * 0.05)
+            else:
+                lp = math.log(y_norm2 / nobs)
+            log_phi = lp
             obj = _fit_freml(G, R, f, rss_extra, nobs, scale, gamma, control, in_out, log_phi=lp,
                              phi_fixed=phi_fixed, cov=False, Sl=Sl)
         else:
-            obj = _fit_compressed(G, R, f, rss_extra, nobs, method, scale if not phi_fixed else scale,
-                                  gamma, control, in_out)
+            sc = scale if (method == "GCV.Cp" or not phi_fixed) else math.exp(log_phi)
+            obj = _fit_compressed(G, R, f, rss_extra, nobs, method, sc, gamma, control, in_out)
         coef = np.asarray(obj["coefficients"])
         start = coef
         if np.any(~np.isfinite(coef)):
@@ -619,6 +724,9 @@ def _bgam_fit(G, mf, chunk_size, scale, gamma, method, coef, control, use_chol, 
         res = fr.sl_postproc(Sl, obj["fit"], obj["um"]["undrop"], R, cov=True, scale=scale, L=G.L)
         for k in ("edf", "edf1", "edf2", "hat", "Vp", "Ve", "Vc", "V_sp"):
             obj[k] = res.get(k)
+    if efam:
+        _efam_postproc(obj, family, y, weights, family.linkinv(eta), eta, offset, G.intercept,
+                       theta)
     if not conv:
         warnings.warn("algorithm did not converge")
     obj["R"] = R
@@ -683,9 +791,8 @@ def _bam(formula, family="gaussian", data=None, weights=None, subset=None, na_ac
     if discrete is None:
         discrete = get_option("bam_discrete", False)
     family = get_family(family)
-    if family.is_extended:  # mgcv's bam() fits them (bgam.fit/bgam.fitd efam branches): not ported yet
-        raise NotImplementedError(f"bam() does not support extended families ({family.family}) yet; "
-                                  "use gam()")
+    if family.is_extended:  # fitting updates theta (and the label) in the family: fit a copy
+        family = copy.deepcopy(family)
     am = family.family == "gaussian" and family.link == "identity"
     if scale == 0:
         scale = 1.0 if family.family in ("poisson", "binomial") else -1.0
@@ -803,20 +910,39 @@ def _bam(formula, family="gaussian", data=None, weights=None, subset=None, na_ac
     if dr[0] < dr[1]:
         model.R = np.vstack([model.R, np.zeros((dr[1] - dr[0], dr[1]))])
     model.fitted_values = family.linkinv(model.linear_predictors)
+    return bam_finish(model, obj, family, rho, mf.extras.get("(AR.start)"), gamma, n)
+
+
+def bam_finish(model, obj, family, rho, ar_start, gamma, n):
+    """The end of mgcv's ``bam()``, given the fitted values: residuals, deviance, AIC
+    (and the REML score from it, when the fit attached its penalty part ``ml_pen``) and
+    null deviance."""
+    efam = family.is_extended
     yy = model.y
-    model.residuals_dev = np.sqrt(family.dev_resids(yy, model.fitted_values, model.prior_weights)) * \
-        np.sign(yy - model.fitted_values)
-    model.weights = obj.get("wt") if obj.get("wt") is not None else model.prior_weights
+    fv = model.fitted_values
+    pw = model.prior_weights
+    model.weights = obj.get("wt") if obj.get("wt") is not None else pw
+    if efam and hasattr(family, "residuals"):  # mgcv: residuals(object): the family's own
+        rd = np.asarray(family.residuals(model, "deviance"), dtype=np.float64)
+    else:
+        rd = np.sqrt(family.dev_resids(yy, fv, pw)) * np.sign(yy - fv)
+    model.residuals_dev = rd
+    model.working_residuals = rd  # mgcv's bam object$residuals: what residuals(b, "working") gives
     if rho != 0:
-        model.std_rsd = _ar_resid(model.residuals_dev, rho, mf.extras.get("(AR.start)"))
-    model.deviance = float(np.sum(model.residuals_dev ** 2))
-    dev = sig2 * float(np.sum(model.prior_weights)) if family.family != "gaussian" else model.deviance
+        model.std_rsd = _ar_resid(rd, rho, ar_start)
+    if efam and obj.get("deviance") is not None:  # from the family's postproc
+        model.deviance = float(obj["deviance"])
+    else:
+        model.deviance = float(np.sum(rd ** 2))
+    dev = model.sig2 * float(np.sum(pw)) if family.family != "gaussian" else model.deviance
     if rho != 0 and family.family == "gaussian":
         dev = float(np.sum(model.std_rsd ** 2))
-    model.aic = family.aic(yy, np.ones(n), model.fitted_values, model.prior_weights, dev)
+    if efam:
+        model.aic = family.aic(yy, fv, family.get_theta(), pw, dev)
+    else:
+        model.aic = family.aic(yy, np.ones(n), fv, pw, dev)
     if rho != 0:
-        ars = mf.extras.get("(AR.start)")
-        nstart = 0 if ars is None else int(np.sum(ars))
+        nstart = 0 if ar_start is None else int(np.sum(ar_start))
         model.aic -= 2 * (n - nstart) * math.log(1 / math.sqrt(1 - rho * rho))
     ml_pen = obj.get("ml_pen")
     if ml_pen is not None:
@@ -824,8 +950,11 @@ def _bam(formula, family="gaussian", data=None, weights=None, subset=None, na_ac
     model.aic = model.aic + 2 * float(np.sum(model.edf))
     if model.edf2 is not None and np.sum(model.edf2) > np.sum(model.edf1):
         model.edf2 = model.edf1
-    wm = float(np.sum(model.prior_weights * yy) / np.sum(model.prior_weights))
-    model.null_deviance = float(np.sum(family.dev_resids(yy, wm, model.prior_weights)))
+    if obj.get("null_deviance") is not None:  # extended families: set by the fit
+        model.null_deviance = float(obj["null_deviance"])
+    else:
+        wm = float(np.sum(pw * yy) / np.sum(pw))
+        model.null_deviance = float(np.sum(family.dev_resids(yy, wm, pw)))
     return model
 
 

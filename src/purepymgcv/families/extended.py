@@ -21,7 +21,10 @@ from scipy import special as sc
 from .._roptimize import r_optimize
 from .glm import _FAMILIES, Family, InitResult
 
-__all__ = ["ExtendedFamily", "betar", "nb", "ocat", "scat", "tw", "ziP", "find_null_dev", "zipll"]
+__all__ = ["ExtendedFamily", "betar", "nb", "ocat", "scat", "tw", "ziP", "estimate_theta",
+           "find_null_dev", "zipll"]
+
+_EPS = sys.float_info.epsilon
 
 
 def _arr(x):
@@ -176,6 +179,135 @@ def find_null_dev(family: ExtendedFamily, y, eta, offset, weights) -> float:
         if lo < xmin < hi:
             return obj
         deta *= 2
+
+
+def _r_all_equal(target, current, tol=_EPS ** 0.5) -> bool:
+    """``isTRUE(all.equal(target, current))`` for numeric vectors (mean relative difference)."""
+    target = _arr(target)
+    current = _arr(current)
+    if target.shape != current.shape:
+        return False
+    nat = np.isnan(target)
+    if np.any(nat != np.isnan(current)):
+        return False
+    out = nat | (target == current)
+    if np.all(out):
+        return True
+    t = target[~out]
+    c = current[~out]
+    xy = float(np.sum(np.abs(t - c))) / t.shape[0]
+    xn = float(np.sum(np.abs(t))) / t.shape[0]
+    if np.isfinite(xn) and xn > tol:
+        xy = xy / xn
+    return not (np.isnan(xy) or xy > tol)
+
+
+def estimate_theta(theta, family, y, mu, scale=1.0, wt=1.0, tol=1e-7, attachH=False):
+    """mgcv ``estimate.theta``: Newton iteration for an extended family's theta given y
+    and mu (and for the log scale too, appended to theta, if ``scale < 0``). Used by
+    bam()'s performance iteration, alternating with the coefficient updates.
+
+    Returns the new theta (with the log scale last if ``scale < 0``); with
+    ``attachH=True`` returns ``(theta, H)``, H the Hessian of the negative log likelihood.
+    """
+    from ..linalg.lapack import r_eigen
+
+    if not family.is_extended:
+        raise TypeError("not an extended family")
+    y = _arr(y)
+    mu = _arr(mu)
+    wt = _arr(wt)
+
+    def nlogl(th_all, deriv=2):
+        nth = th_all.shape[0] - (1 if scale < 0 else 0)
+        if scale < 0:
+            sc_ = float(np.exp(th_all[nth]))
+            th = th_all[:nth]
+            get_scale = True
+        else:
+            sc_ = scale
+            th = th_all
+            get_scale = False
+        dev = float(np.sum(family.dev_resids(y, mu, wt, th))) / sc_
+        Dd = family.Dd(y, mu, th, wt, level=deriv) if deriv > 0 else None
+        ls = family.ls(y, wt, th, sc_)
+        nll = dev / 2 - ls["ls"]
+        g = H = None
+        if deriv > 0:
+            Dth = _arr(Dd["Dth"])
+            g1 = (Dth[:, None] if Dth.ndim == 1 else Dth).sum(axis=0) / (2 * sc_)
+            g = np.concatenate([g1, [-dev / 2]]) if get_scale else g1
+            g = g - np.atleast_1d(_arr(ls["lsth1"]))[: g.shape[0]]
+        if deriv > 1:
+            D2 = _arr(Dd["Dth2"])
+            x = (D2[:, None] if D2.ndim == 1 else D2).sum(axis=0) / (2 * sc_)
+            Dth2 = np.zeros((nth, nth))
+            k = 0
+            for i in range(nth):
+                for j in range(i, nth):
+                    Dth2[i, j] = Dth2[j, i] = x[k]
+                    k += 1
+            if get_scale:
+                Dth2 = np.block([[Dth2, -g1[:, None]], [-g1[None, :], np.array([[dev / 2]])]])
+            m = g.shape[0]
+            H = Dth2 - np.atleast_2d(_arr(ls["lsth2"]))[:m, :m]
+        return nll, g, H
+
+    if scale >= 0 and family.n_theta == 0:
+        raise ValueError("erroneous call to estimate.theta - no free parameters")
+    theta = np.atleast_1d(_arr(theta)).copy()
+    n_theta = theta.shape[0]  # all of theta (family.n_theta == 0: theta fixed)
+    if scale < 0:  # append an initial log scale
+        ls0 = np.log(np.var(y, ddof=1) * 0.1) if _r_all_equal(y, mu) else \
+            np.log(np.mean((y - mu) ** 2 / family.variance(mu)))
+        theta = np.concatenate([theta, [ls0]])
+    fixed = family.n_theta == 0  # only the log scale is free
+
+    def reduce(g, H):
+        return (g[n_theta:], H[n_theta:, n_theta:]) if fixed else (g, H)
+
+    nll, g, H = nlogl(theta, 2)
+    g, H = reduce(g, H)
+    step_failed = False
+    uconv = np.abs(g) > tol * (abs(nll) + 1)
+    if np.sum(uconv):
+        for _ in range(100):  # Newton loop
+            vals, vecs = r_eigen(H[np.ix_(uconv, uconv)])
+            if np.sum(vals <= 0) != 0:  # make the Hessian positive definite
+                vals = np.abs(vals)
+                thresh = np.max(vals) * 1e-5
+                vals[vals < thresh] = thresh
+            step0 = -(vecs @ ((vecs.T @ g[uconv]) / vals))
+            if fixed:
+                step0 = np.concatenate([np.zeros(n_theta), step0])
+            ms = np.max(np.abs(step0))
+            if ms > 4:  # limit the step length
+                step0 = step0 * 4 / ms
+            if fixed:  # R: step[uconv] <- step0 with uconv a single TRUE
+                step = step0
+            else:
+                step = np.zeros(theta.shape[0])
+                step[uconv] = step0
+            nll1, g1, H1 = nlogl(theta + step, 2)
+            it = 0
+            while nll1 - nll > _EPS ** 0.75 * abs(nll):  # step halving
+                step = step / 2
+                it += 1
+                if np.sum(theta != theta + step) == 0 or it > 25:
+                    step_failed = True
+                    break
+                nll1 = nlogl(theta + step, 0)[0]
+            if step_failed:
+                break
+            theta = theta + step
+            nll, g, H = nlogl(theta, 2) if it > 0 else (nll1, g1, H1)
+            g, H = reduce(g, H)
+            uconv = np.abs(g) > tol * (abs(nll) + 1)
+            if np.sum(uconv) == 0:
+                break
+    if step_failed:
+        warnings.warn("step failure in theta estimation")
+    return (theta, H) if attachH else theta
 
 
 # ------------------------------------------------------------------ negative binomial
@@ -1190,20 +1322,27 @@ class ziP(ExtendedFamily):
         if type == "working":
             return obj.working_residuals
         if type == "response":
-            return obj.y - obj.predict(type="response")
+            # mgcv calls predict.gam: exact, not discretized, for discrete bam fits too
+            return obj.y - obj.predict(type="response", discrete=False)
         if type == "deviance":
             y = obj.y
             res = self.dev_resids(y, obj.linear_predictors, obj.prior_weights) \
                 - self.saturated_ll(y, obj.prior_weights)
-            fv = obj.predict(type="response")
+            fv = obj.predict(type="response", discrete=False)
             return np.sqrt(np.maximum(res, 0)) * np.sign(y - fv)
         raise ValueError(f"{type} residuals are not available for the ziP family")
 
     def predict_response(self, se, X, beta, off, Vb):
         """E(y) (and its approximate standard error) from the model matrix rows X."""
-        theta = self.get_theta()
         gamma = off + X @ beta
         sev = np.sqrt(np.maximum(0, np.sum((X @ Vb) * X, axis=1))) if se else None
+        return self.response_from_lp(gamma, sev)
+
+    def response_from_lp(self, gamma, sev=None):
+        """E(y) (and its approximate standard error, given the linear predictor's ``sev``)
+        from the linear predictor of the Poisson mean (mgcv's ziP ``predict``)."""
+        theta = self.get_theta()
+        gamma = _arr(gamma)
         eta = theta[0] + (self.b + np.exp(theta[1])) * gamma
         et = np.exp(eta)
         p = 1 - np.exp(-et)
@@ -1512,9 +1651,15 @@ class ocat(ExtendedFamily):
 
     def predict_response(self, se, X, beta, off, Vb):
         """Class probabilities (an n by R matrix) and approximate standard errors."""
-        theta = self.get_theta(trans=True)
         mu = off + X @ beta
         sev = np.sqrt(np.maximum(0, np.sum((X @ Vb) * X, axis=1))) if se else None
+        return self.response_from_lp(mu, sev)
+
+    def response_from_lp(self, mu, sev=None):
+        """Class probabilities (an n by R matrix) and, given the latent mean's ``sev``,
+        their approximate standard errors (mgcv's ocat ``predict``)."""
+        theta = self.get_theta(trans=True)
+        mu = _arr(mu)
         R = theta.shape[0]
         n = mu.shape[0]
         prob = np.zeros((n, R + 2))

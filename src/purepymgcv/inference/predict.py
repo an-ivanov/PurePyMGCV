@@ -88,20 +88,22 @@ def formula_offset(pterms, mf, n: int) -> np.ndarray:
 
 def predict_gam(obj, newdata=None, type="link", se_fit=False, terms=None, exclude=None,
                 block_size=None, newdata_guaranteed=False, na_action="pass", unconditional=False,
-                iterms_type=None, nthreads=None):
+                iterms_type=None, nthreads=None, discrete=True):
     """Port of mgcv ``predict.gam`` for single linear predictor models.
 
     ``nthreads`` is the number of threads to use, by default all cores (see
     :func:`purepymgcv._threads.max_threads`). Basis functions are evaluated row by row
     in parallel, and standard errors in fixed pieces of rows, all with one BLAS thread,
-    so the results are the same for any ``nthreads``."""
+    so the results are the same for any ``nthreads``. A ``bam(discrete=True)`` fit is
+    predicted by discrete methods (mgcv ``predict.bamd``) unless ``discrete=False``
+    (mgcv ``predict.bam``'s argument), which uses the full model matrix."""
     from .._threads import blas_threads, max_threads, numba_threads, thread_count, worker_pool
 
     nthreads = max_threads() if nthreads is None else thread_count(nthreads)
     # Multithreaded BLAS made prediction slower (it competes with the Numba threads) and
     # changed the last digits of the fit and standard errors with the BLAS thread count.
     with blas_threads(1), numba_threads(nthreads) as nt:
-        if getattr(obj, "dinfo", None) is not None:  # discrete bam fit: mgcv predict.bamd
+        if discrete and getattr(obj, "dinfo", None) is not None:  # mgcv predict.bamd
             from ..bamfit.discrete_fit import predict_bamd
 
             return predict_bamd(obj, newdata, type=type, se_fit=se_fit, terms=terms,

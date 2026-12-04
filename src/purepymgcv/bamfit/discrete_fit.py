@@ -293,6 +293,32 @@ def _working_zw(family, eta, offset, y, mu, weights):
     return z, w
 
 
+def _pad(x, n: int):
+    """x extended with zeros to length n (R extending a vector by assignment)."""
+    return x if x.shape[0] >= n else np.concatenate([x, np.zeros(n - x.shape[0])])
+
+
+def _efam_zw(family, theta, eta, offset, y, mu, weights, fisher: bool):
+    """bgam.fitd's working response and weights for an extended family: full Newton
+    weights, or Fisher weights with AR1 errors; non-finite values are zeroed."""
+    from ..fitting.pirls4 import dDeta
+
+    with np.errstate(divide="ignore", invalid="ignore"):
+        d = dDeta(y, mu, weights, theta, family, 0)
+        if fisher:
+            w = d["EDeta2"] * 0.5
+            z = (eta - offset) - d["Deta_EDeta2"]
+        else:
+            w = d["Deta2"] * 0.5
+            z = (eta - offset) - d["Deta_Deta2"]
+    w = np.array(np.broadcast_to(w, y.shape), dtype=np.float64)
+    z = np.array(z, dtype=np.float64)
+    good = np.isfinite(z) & np.isfinite(w)
+    w[~good] = 0
+    z[~good] = 0
+    return z, w
+
+
 def bgam_fitd(G, dd: DiscreteDesign, y, weights, offset, family, scale, gamma, control,
               nthreads=1, rho=0.0, ar_start=None, coef=None, in_out=None):
     """Port of mgcv ``bgam.fitd``: penalized IRLS with one Cholesky based
@@ -312,8 +338,15 @@ def _bgam_fitd(G, dd, y, weights, offset, family, scale, gamma, control, nthread
     from ..fitting import fast_reml as fr
     from ..fitting.magic import initial_sp
     from ..linalg.lapack import pchol
+    from .driver import _efam_postproc, _efam_preinitialize, _efam_theta_step
 
     nobs = int(np.asarray(y).shape[0])
+    efam = family.is_extended
+    log_phi = 0.0
+    if efam:  # theta is estimated between iterations (estimate.theta)
+        y, scale = _efam_preinitialize(family, y, scale)
+        if scale < 0:
+            log_phi = math.log(np.var(np.asarray(y, dtype=np.float64), ddof=1) * 0.1)  # initial guess
     ar = ar1_weights(nobs, rho, ar_start) if rho != 0 else None
     additive = family.family == "gaussian" and family.link == "identity"
     ini = family.initialize(y, weights)
@@ -334,13 +367,18 @@ def _bgam_fitd(G, dd, y, weights, offset, family, scale, gamma, control, nthread
     Nstep = np.zeros(1)
     coef0 = eta0 = mu0 = b0 = None
     dev0 = 0.0
+    theta = family.get_theta() if efam else None
+
+    def dev_resids(y_, mu_, w_):  # the deviance residuals at the current theta
+        return family.dev_resids(y_, mu_, w_, theta) if efam else family.dev_resids(y_, mu_, w_)
+
     if coef is not None:
         coef = np.asarray(coef, dtype=np.float64)
         coef0 = coef.copy()
         b0 = fr.sl_initial_repara(Sl, coef0, inverse=False, both_sides=False, cov=False)
         eta0 = dd.xbd(coef0, nthreads=nthreads) + offset
         mu0 = family.linkinv(eta0)
-        dev0 = float(np.sum(family.dev_resids(y, mu0, weights)))
+        dev0 = float(np.sum(dev_resids(y, mu0, weights)))
         dev = dev0 * 2
         eta = eta0
         mu = mu0
@@ -348,7 +386,8 @@ def _bgam_fitd(G, dd, y, weights, offset, family, scale, gamma, control, nthread
     else:
         c_iter = 2
     phi_fixed = scale > 0
-    log_phi = math.log(scale) if phi_fixed else 0.0
+    if phi_fixed:
+        log_phi = math.log(scale)
     n_sp = 0
     lsp0 = lsp = None
     prop = None
@@ -372,11 +411,11 @@ def _bgam_fitd(G, dd, y, weights, offset, family, scale, gamma, control, nthread
                 if it > c_iter:
                     rSb0 = fr.sl_rSb(Sl, lsp_full, b0)
                     bSb0 = float(np.sum(rSb0 ** 2))
-                    dev0 = float(np.sum(rows.map(family.dev_resids, y, mu0, weights)))
+                    dev0 = float(np.sum(rows.map(dev_resids, y, mu0, weights)))
             kk = 1
             while True:  # step control
                 mu = rows.map(family.linkinv, eta)
-                dev = float(np.sum(rows.map(family.dev_resids, y, mu, weights)))
+                dev = float(np.sum(rows.map(dev_resids, y, mu, weights)))
                 if it > c_iter:
                     bSb = float(np.sum(rSb ** 2))
                     if ((not np.isfinite(dev)) or dev0 + bSb0 < dev + bSb) and kk < 30:
@@ -395,7 +434,22 @@ def _bgam_fitd(G, dd, y, weights, offset, family, scale, gamma, control, nthread
                 dev = dev + float(np.sum(rSb ** 2))
             else:
                 crit = dev
-            z, w = rows.map(lambda *a: _working_zw(family, *a), eta, offset, y, mu, weights, nout=2)
+            if efam:
+                if it > 1:  # estimate theta (and the scale, early on)
+                    theta, lp = _efam_theta_step(family, theta, y, mu, weights, scale, it,
+                                                 math.exp(log_phi))
+                    if lp is not None:  # better than the current scale estimate
+                        phi_fixed = True  # signal not to re-estimate it
+                        log_phi = lp
+                        lsp0 = lsp0.copy()
+                        lsp0[n_sp] = lp
+                        Nstep = _pad(Nstep, n_sp + 1).copy()
+                        Nstep[n_sp] = 0.0  # and no Newton step for it this time
+                z, w = rows.map(lambda *a, th=theta: _efam_zw(family, th, *a, fisher=rho != 0), eta,
+                                offset, y, mu, weights, nout=2)
+            else:
+                z, w = rows.map(lambda *a: _working_zw(family, *a), eta, offset, y, mu, weights,
+                                nout=2)
             if ar is None:
                 y_norm2 = float(np.sum(w * z ** 2))
             else:
@@ -442,9 +496,9 @@ def _bgam_fitd(G, dd, y, weights, offset, family, scale, gamma, control, nthread
             prop = fr.sl_fitChol(Sl, XX, Xy, rho=lsp[:n_sp], yy=y_norm2, L=L, rho0=lsp0_fix,
                                  log_phi=log_phi, phi_fixed=phi_fixed, nobs=nobs, Mp=Mp, nt=nt,
                                  tol=abs(crit) * _EPS ** 0.5, gamma=gamma)
-            step = np.atleast_1d(np.asarray(prop["step"], dtype=np.float64))
-            if step.shape[0] != lsp.shape[0]:
-                step = np.zeros(lsp.shape[0])
+            # a scalar 0 (nothing to do) or, with the scale fixed by estimate.theta, no
+            # log scale step: mgcv recycles the 0 or appends Nstep[n.sp+1] <- 0
+            step = _pad(np.atleast_1d(np.asarray(prop["step"], dtype=np.float64)), lsp.shape[0])
             if np.max(Nstep) == 0:
                 Nstep = step
                 lsp0 = lsp
@@ -472,7 +526,10 @@ def _bgam_fitd(G, dd, y, weights, offset, family, scale, gamma, control, nthread
     obj = dict(mgcv_conv=conv, rank=prop["rank"], scale_estimated=scale <= 0,
                optimizer=("perf", "chol"))
     scale = math.exp(log_phi)
-    lsat = float(np.atleast_1d(family.ls(y, weights, nobs, scale))[0])
+    if efam:
+        lsat = float(family.ls(y, weights, family.get_theta(), scale)["ls"])
+    else:
+        lsat = float(np.atleast_1d(family.ls(y, weights, nobs, scale))[0])
     crit = ((dev - 2 * lsat * scale) / (scale * gamma) - prop["ldetS"] + prop["ldetXXS"]) / 2
     if rho != 0:
         ld = 1 / math.sqrt(1 - rho * rho)
@@ -488,6 +545,8 @@ def _bgam_fitd(G, dd, y, weights, offset, family, scale, gamma, control, nthread
     lp = dd.xbd(coef, nthreads=nthreads) + offset
     obj["linear_predictors"] = lp
     obj["fitted_values"] = family.linkinv(lp)
+    if efam:
+        _efam_postproc(obj, family, y, weights, obj["fitted_values"], lp, offset, G.intercept, theta)
     PP = fr.sl_initial_repara(Sl, prop["PP"], inverse=True, both_sides=True, cov=True)
     F = PP @ XWX
     edf = np.diag(F).copy()
@@ -587,7 +646,7 @@ def bam_discrete(gp, formula, family, data, weights, subset, na_action, offset, 
     from .._threads import fit_threads
     from ..fitting.setup import gam_setup
     from ..inference.model import GAM
-    from .driver import _ar_resid, _frame_columns
+    from .driver import _frame_columns, bam_finish
 
     nthreads = int(np.atleast_1d(nthreads)[0]) if nthreads is not None else 1
     if not np.isfinite(nthreads) or nthreads < 1:
@@ -670,26 +729,7 @@ def bam_discrete(gp, formula, family, data, weights, subset, na_action, offset, 
                        drop_intercept=bool(drop_intercept), para_discrete=True)
     model.linear_predictors = obj["linear_predictors"]
     model.fitted_values = obj["fitted_values"]
-    yy = model.y
-    model.residuals_dev = np.sqrt(family.dev_resids(yy, model.fitted_values, model.prior_weights)) * \
-        np.sign(yy - model.fitted_values)
-    model.weights = obj.get("wt") if obj.get("wt") is not None else model.prior_weights
-    if rho != 0:
-        model.std_rsd = _ar_resid(model.residuals_dev, rho, ar_start)
-    model.deviance = float(np.sum(model.residuals_dev ** 2))
-    dev = sig2 * float(np.sum(model.prior_weights)) if family.family != "gaussian" else model.deviance
-    if rho != 0 and family.family == "gaussian":
-        dev = float(np.sum(model.std_rsd ** 2))
-    model.aic = family.aic(yy, np.ones(n), model.fitted_values, model.prior_weights, dev)
-    if rho != 0:
-        nstart = 0 if ar_start is None else int(np.sum(ar_start))
-        model.aic -= 2 * (n - nstart) * math.log(1 / math.sqrt(1 - rho * rho))
-    model.aic = model.aic + 2 * float(np.sum(model.edf))
-    if model.edf2 is not None and np.sum(model.edf2) > np.sum(model.edf1):
-        model.edf2 = model.edf1
-    wm = float(np.sum(model.prior_weights * yy) / np.sum(model.prior_weights))
-    model.null_deviance = float(np.sum(family.dev_resids(yy, wm, model.prior_weights)))
-    return model
+    return bam_finish(model, obj, family, rho, ar_start, gamma, n)
 
 
 # ------------------------------------------------------------- predict.bamd
@@ -780,6 +820,15 @@ def predict_bamd(obj, newdata=None, type="link", se_fit=False, terms=None, exclu
         lt = sel(range(nt))
         X = dd.xbd(np.eye(coef.shape[0]), lt=lt, nthreads=nthreads)
         return pad(np.asfortranarray(X))
+    if type == "response" and hasattr(obj.family, "response_from_lp"):
+        # the family's own response prediction (ocat class probabilities, ziP E(y)); as in
+        # mgcv it is made from all the terms: terms and exclude are not applied
+        lp = dd.xbd(coef, nthreads=nthreads) + offset
+        sev = np.sqrt(np.maximum(0, dd.diagxvxd(Vp, nthreads=nthreads))) if se else None
+        fit, sef = obj.family.response_from_lp(lp, sev)
+        if se:
+            return PredictResult(fit=pad(fit), se_fit=pad(sef))
+        return pad(fit)
     lt = sel(range(nt))
     fit = dd.xbd(coef, lt=lt, nthreads=nthreads) + offset
     sef = None

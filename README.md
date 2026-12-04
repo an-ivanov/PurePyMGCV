@@ -89,11 +89,16 @@ Dotted mgcv names become underscores (`se.fit` -> `se_fit`, `fitted.values` ->
   response predictions (class probabilities for `ocat`), residuals and saturated
   likelihoods are ported too. Fixed or starting values are given as in mgcv, e.g.
   `mg.nb(theta=3)` or `mg.tw(theta=-1.5)`; the fitted values are in `b.family.get_theta()`
-  (`get_theta(trans=True)` on the original scale).
+  (`get_theta(trans=True)` on the original scale). In `bam()` (both modes) they are
+  estimated between the coefficient updates, as mgcv does (`estimate.theta`). One
+  deliberate difference: with a fixed Tweedie p, mgcv 1.9-5's `bam()` never estimates the
+  scale but sets it to (p - a)/(b - p) (it reads p's parameter where the scale estimate
+  is); PurePyMGCV estimates it, as mgcv does when p is estimated.
 * `summary`, `anova`, `predict` (`link`, `response`, `terms`, `iterms`, `lpmatrix`),
   `residuals`, `logLik`/`AIC`/`BIC`, `vcov`, `plot` (1-D, 2-D, random effects).
 * `bam()`: chunked QR fitting with `fREML`, `GCV.Cp`, `REML`, `ML`; AR1 errors (`rho`,
-  `AR_start`); `discrete=True` covariate discretization with multithreaded kernels.
+  `AR_start`); `discrete=True` covariate discretization with multithreaded kernels; the
+  extended families above.
 
 ## Performance
 
@@ -144,10 +149,9 @@ The chunked path keeps the model matrix blocks when the whole model matrix fits 
 where mgcv forms them again. That is why it uses more memory than R here; `cache_mb=0`
 streams the blocks as mgcv does.
 
-Not yet: extended families in `bam()` (it raises `NotImplementedError` for them; use `gam()`),
-the censored families `cnorm`, `cpois`, `clog` and `bcg`, location-scale/general families
-(`gaulss`, `multinom`, `cox.ph`, ...), `ds`/`gp`/`mrf`/`sos`/`so`/`ad`/`t2` smooths, linear
-functionals, NCV, `gamm()`, `jagam()`.
+Not yet: the censored families `cnorm`, `cpois`, `clog` and `bcg`, location-scale/general
+families (`gaulss`, `multinom`, `cox.ph`, ...), `ds`/`gp`/`mrf`/`sos`/`so`/`ad`/`t2`
+smooths, linear functionals, NCV, `gamm()`, `jagam()`.
 
 ## Threads and reproducibility
 
@@ -211,6 +215,12 @@ number of BLAS threads, in R as much as here:
   can change. For one test model (a discrete `bam()` with `s(x0, g, bs = "fs")`), R's own
   smoothing parameters were (2.1, 2.8, 0.20, 4.0) with OpenBLAS's default of 24 threads,
   (2.1, 0.19, 93, 4.0) with 2 threads, and (2.1, 2.8e5, 0.19, 4.0) with 1.
+* Chunked `bam()` with a non-Gaussian family halves a coefficient step when the penalized
+  deviance rises. mgcv computes that penalty from coefficients in one parameterization
+  and penalty matrices in another; the two agree for smooths with one penalty, but for
+  several penalties (`te`) the result depends on an eigenbasis of repeated eigenvalues,
+  i.e. on rounding. Such fits can take different steps from R's and then agree with them
+  to the iteration's convergence tolerance (about 1e-6) rather than to rounding.
 
 PurePyMGCV therefore matches R run with `OPENBLAS_NUM_THREADS=1`, which is how the parity
 fixtures are generated. A different CPU architecture can still change BLAS rounding.

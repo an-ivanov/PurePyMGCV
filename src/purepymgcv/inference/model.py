@@ -109,17 +109,19 @@ class GAM:
 
     def predict(self, newdata=None, type: str = "link", se_fit=False, terms=None, exclude=None,
                 block_size=None, newdata_guaranteed=False, na_action="pass", unconditional=False,
-                iterms_type=None, nthreads=None):
+                iterms_type=None, nthreads=None, discrete=True):
         """mgcv ``predict.gam`` (see :func:`purepymgcv.inference.predict.predict_gam`).
 
         ``nthreads`` is the number of threads to use, by default all cores; the
-        results are the same for any value."""
+        results are the same for any value. ``discrete`` (mgcv ``predict.bam``): for a
+        ``bam(discrete=True)`` fit, predict by discrete methods (``False``: from the
+        full model matrix, as ``predict.gam`` does)."""
         from .predict import predict_gam
 
         return predict_gam(self, newdata, type=type, se_fit=se_fit, terms=terms, exclude=exclude,
                            block_size=block_size, newdata_guaranteed=newdata_guaranteed,
                            na_action=na_action, unconditional=unconditional,
-                           iterms_type=iterms_type, nthreads=nthreads)
+                           iterms_type=iterms_type, nthreads=nthreads, discrete=discrete)
 
     def summary(self, dispersion=None, freq: bool = False, re_test: bool = True):
         """mgcv ``summary.gam``."""

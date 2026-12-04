@@ -149,15 +149,3 @@ def test_anova_extended_matches_mgcv(fx):
     assert np.array_equal(np.isnan(got), np.isnan(exp))
     assert rel(got[~np.isnan(got)], exp[~np.isnan(exp)]) < 1e-7
 
-
-@pytest.mark.parametrize("family", ["nb", "nb_name", "tw", "betar", "scat", "ziP", "ocat"])
-@pytest.mark.parametrize("discrete", [False, True])
-def test_bam_rejects_extended_families(fx, family, discrete):
-    """bam() has no extended family support yet (mgcv's bgam.fit/bgam.fitd efam branches are
-    not ported): it must refuse them in both modes rather than fit with theta left at its
-    starting value (the chunked path used to do that, with an estimated scale, silently)."""
-    d = as_frame(fx["data_nb"])
-    fam = {"nb": mg.nb(), "nb_name": "nb", "tw": mg.tw(), "betar": mg.betar(), "scat": mg.scat(),
-           "ziP": mg.ziP(), "ocat": mg.ocat(R=4)}[family]
-    with pytest.raises(NotImplementedError, match=r"bam\(\) does not support extended families"):
-        mg.bam("y ~ s(x0) + s(x2)", data=d, family=fam, discrete=discrete)
