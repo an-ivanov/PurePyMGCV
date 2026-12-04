@@ -26,6 +26,7 @@ import warnings
 
 import numpy as np
 
+from ..families.extended import as_response
 from ..formula.evaluate import Factor
 from ..formula.frame import ModelFrame, model_frame
 from ..linalg.linpack import LinpackQR
@@ -350,7 +351,7 @@ def _bgam_fitd(G, dd, y, weights, offset, family, scale, gamma, control, nthread
     ar = ar1_weights(nobs, rho, ar_start) if rho != 0 else None
     additive = family.family == "gaussian" and family.link == "identity"
     ini = family.initialize(y, weights)
-    y = np.asarray(ini.y, dtype=np.float64)
+    y = as_response(ini.y)  # keeps a censored response's censoring
     weights = np.asarray(ini.weights, dtype=np.float64)
     eta = np.asarray(family.linkfun(ini.mustart), dtype=np.float64)
     mu = family.linkinv(eta)
@@ -716,7 +717,7 @@ def bam_discrete(gp, formula, family, data, weights, subset, na_action, offset, 
                 scale_estimated=scale_est, gcv_ubre=obj["gcv_ubre"], method=method,
                 optimizer=obj.get("optimizer"), outer_info=obj.get("outer_info"),
                 mgcv_conv=obj.get("mgcv_conv"), iter=obj.get("iter"), converged=True,
-                prior_weights=obj["prior_weights"], y=np.asarray(obj["y"], dtype=float),
+                prior_weights=obj["prior_weights"], y=as_response(obj["y"]),
                 family=family, formula=str(formula), smooth=G.smooth, nsdf=G.nsdf, pterms=G.pterms,
                 assign=G.assign, design=G.design, xlevels=G.xlevels, contrasts=G.contrasts, cmX=G.cmX,
                 offset=G.offset, model=mf, na_action=mf.na_action, R=obj["R"], hat=None,

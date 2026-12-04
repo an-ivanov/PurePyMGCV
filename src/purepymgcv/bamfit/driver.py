@@ -19,6 +19,7 @@ import numpy as np
 
 from .._rrng import RRandom
 from ..control import GamControl, gam_control
+from ..families.extended import as_response
 from ..families.glm import get_family
 from ..formula.design import model_matrix
 from ..formula.evaluate import Factor
@@ -888,7 +889,7 @@ def _bam(formula, family="gaussian", data=None, weights=None, subset=None, na_ac
                 scale_estimated=scale_est, gcv_ubre=obj["gcv_ubre"], method=meth,
                 optimizer=obj.get("optimizer"), outer_info=obj.get("outer_info"),
                 mgcv_conv=obj.get("mgcv_conv"), iter=obj.get("iter"), converged=True,
-                prior_weights=obj["prior_weights"], y=np.asarray(obj["y"], dtype=float),
+                prior_weights=obj["prior_weights"], y=as_response(obj["y"]),
                 family=family, formula=str(formula), smooth=G.smooth, nsdf=G.nsdf, pterms=G.pterms,
                 assign=G.assign, design=G.design, xlevels=G.xlevels, contrasts=G.contrasts, cmX=G.cmX,
                 offset=G.offset, model=mf, na_action=mf.na_action, R=obj["R"], hat=obj.get("hat"),

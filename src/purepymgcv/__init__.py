@@ -29,12 +29,14 @@ from .families import (
     quasibinomial,
     quasipoisson,
 )
-from .families.extended import betar, nb, ocat, scat, tw, ziP
+from .families.censored import bcg, clog, cnorm, cpois
+from .families.extended import CensoredResponse, betar, nb, ocat, scat, tw, ziP
 from .inference.model import GAM
 from .smooths.spec import s, te, ti
 
 __all__ = [
-    "GAM", "Family", "GamControl", "Gamma", "MGCV_VERSION", "__version__", "bam", "betar", "binomial", "gam",
+    "CensoredResponse", "GAM", "Family", "GamControl", "Gamma", "MGCV_VERSION", "__version__", "bam", "bcg",
+    "betar", "binomial", "clog", "cnorm", "cpois", "gam",
     "gam_control", "gaussian", "inverse_gaussian", "mgcv_options", "nb", "ocat", "poisson", "quasi",
     "quasibinomial", "quasipoisson", "s", "scat", "set_mgcv_options", "te", "ti", "tw", "ziP",
 ]

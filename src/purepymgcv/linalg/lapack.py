@@ -47,6 +47,42 @@ def pqr(x, overwrite: bool = False):
     return qr, tau, jpvt.astype(np.int64) - 1
 
 
+def pqr_fixed(x, jpvt):
+    """dgeqp3 given an input ``jpvt``, as ``mgcv_qr`` is when its pivot array still holds
+    an earlier call's pivots (gdiPK's final QR): columns with ``jpvt[j] != 0`` are moved
+    to the front (by dgeqp3's swaps) and factorized without pivoting, then the remaining
+    (free) columns are factorized with pivoting. Returns ``(qr, tau, pivot)`` as
+    :func:`pqr` (``pivot`` 0-based)."""
+    a = np.array(x, dtype=np.float64, order="F", copy=True)
+    m, n = a.shape
+    jp = np.asarray(jpvt)[:n]
+    perm = np.arange(n)
+    nfxd = 0
+    for j in range(n):  # move the fixed columns up front, swapping as dgeqp3 does
+        if jp[j] != 0:
+            if j != nfxd:
+                a[:, [j, nfxd]] = a[:, [nfxd, j]]
+                perm[[j, nfxd]] = perm[[nfxd, j]]
+            nfxd += 1
+    na = min(m, nfxd)
+    tau = np.zeros(min(m, n))
+    if na > 0:  # factorize the fixed columns (dgeqrf) and update the rest (dormqr)
+        qf, tf, _, info = _lp.dgeqrf(a[:, :na], lwork=max(64 * na, 1))
+        if info != 0:
+            raise np.linalg.LinAlgError(f"dgeqrf failed (info={info})")
+        a[:, :na] = qf
+        tau[:na] = tf
+        if na < n:
+            a[:, na:] = qr_qy(qf, tf, a[:, na:], transpose=True)
+    if na < min(m, n):  # pivoted QR of the free columns' trailing block
+        qs, ts, ps = pqr(a[na:, na:])
+        a[:na, na:] = a[:na, na:][:, ps]
+        a[na:, na:] = qs
+        tau[na:] = ts
+        perm[na:] = perm[na:][ps]
+    return a, tau, perm
+
+
 def qr_qy(qr, tau, b, transpose: bool = False, k: int | None = None):
     """Apply Q (or Q') from the left to ``b``, as ``mgcv_qrqy`` (dormqr).
 

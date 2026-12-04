@@ -17,7 +17,7 @@ from __future__ import annotations
 import numpy as np
 from scipy.linalg import solve_triangular
 
-from ..linalg.lapack import R_cond, pqr, qr_qy, qr_R, svd
+from ..linalg.lapack import R_cond, pqr, pqr_fixed, qr_qy, qr_R, svd
 
 __all__ = ["pls_fit1", "gdi1", "gdi2"]
 
@@ -200,7 +200,11 @@ def _gdiPK(X, E, Es, rS, z, raw, nind, Mp, rank_tol, deriv2, REML, type1=False):
         X = np.delete(X, drop, axis=1)
         rS = [np.delete(r, drop, axis=0) for r in rS]
         nulli = np.delete(nulli, drop)
-    qrR, tau1, pivot1 = pqr(np.vstack([R1, E]))
+    # mgcv calls mgcv_qr again with pivot1 still holding the rank QR's (0-based) pivots,
+    # which dgeqp3 reads as fixed leading columns: all but the one whose entry is 0 keep
+    # their order and are not pivoted. Matters for MLpenalty1 with zero weights (type 1),
+    # whose result depends on the parameter order.
+    qrR, tau1, pivot1 = pqr_fixed(np.vstack([R1, E]), pivot1[:rank])
     nulli = nulli[pivot1]
     dev_hess = None
     if deriv2:

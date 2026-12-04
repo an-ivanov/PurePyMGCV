@@ -524,7 +524,7 @@ def get_null_coef(G, start=None, etastart=None, mustart=None):
     family = G.family
     ini = family.initialize(G.y, G.w)
     y = ini.y
-    mum = np.full_like(y, float(np.mean(y)), dtype=np.float64)
+    mum = np.full(y.shape[0], float(np.mean(y)))
     etam = family.linkfun(mum)
     null_coef = LinpackQR(G.X).coef(etam)
     null_coef[np.isnan(null_coef)] = 0.0

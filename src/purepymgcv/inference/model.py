@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import warnings
 
 import numpy as np
 import pandas as pd
@@ -61,6 +62,10 @@ class GAM:
         y = self.y
         mu = self.fitted_values
         wts = self.prior_weights
+        if type in ("pearson", "scaled.pearson") and getattr(fam, "variance", None) is None:
+            warnings.warn("Pearson residuals not available for this family - returning deviance "
+                          "residuals", stacklevel=2)
+            return self.residuals()
         if type == "working":
             res = self.working_residuals
         elif type == "response":
@@ -71,7 +76,8 @@ class GAM:
                 res = res / math.sqrt(self.sig2)
         elif type == "deviance":
             d = fam.dev_resids(y, mu, wts)
-            res = np.sign(y - mu) * np.sqrt(np.maximum(d, 0))
+            sgn = fam.dev_resids_sign(y, mu) if hasattr(fam, "dev_resids_sign") else np.sign(y - mu)
+            res = sgn * np.sqrt(np.maximum(d, 0))
         else:
             raise ValueError(f"unknown residual type {type!r}")
         if self.na_action is not None and self.na_action.kind == "exclude":

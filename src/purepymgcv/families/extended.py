@@ -21,14 +21,74 @@ from scipy import special as sc
 from .._roptimize import r_optimize
 from .glm import _FAMILIES, Family, InitResult
 
-__all__ = ["ExtendedFamily", "betar", "nb", "ocat", "scat", "tw", "ziP", "estimate_theta",
-           "find_null_dev", "zipll"]
+__all__ = ["CensoredResponse", "ExtendedFamily", "as_response", "betar", "nb", "ocat", "scat", "tw",
+           "ziP", "estimate_theta", "find_null_dev", "zipll"]
 
 _EPS = sys.float_info.epsilon
 
 
 def _arr(x):
     return np.asarray(x, dtype=np.float64)
+
+
+class CensoredResponse(np.ndarray):
+    """A response vector with censoring information: mgcv's ``y`` carrying
+    ``attr(y, "censor")``, which the censored families' ``initialize`` makes from a two
+    column response (first column ``y``, second column ``censor``).
+
+    Indexing the rows subsets ``censor`` too (mgcv's ``family$subsety``); arithmetic
+    gives plain arrays; ``np.asarray(y)`` gives the values alone (R's ``as.numeric``).
+    """
+
+    censor: np.ndarray | None
+
+    def __new__(cls, y, censor=None):
+        obj = np.array(y, dtype=np.float64).view(cls)
+        obj.censor = None if censor is None else np.array(censor, dtype=np.float64)
+        return obj
+
+    def __array_finalize__(self, obj):
+        c = getattr(obj, "censor", None)
+        self.censor = c if (c is not None and getattr(obj, "shape", None) == self.shape) else None
+
+    def __getitem__(self, idx):
+        out = super().__getitem__(idx)
+        if isinstance(out, CensoredResponse):
+            c = self.censor
+            out.censor = None
+            if c is not None and out.ndim == 1 and self.ndim == 1:
+                try:
+                    cs = c[idx]
+                except (IndexError, TypeError, ValueError):
+                    cs = None
+                if cs is not None and np.shape(cs) == out.shape:
+                    out.censor = np.asarray(cs)
+        return out
+
+    def __array_ufunc__(self, ufunc, method, *inputs, out=None, **kwargs):
+        inputs = tuple(x.view(np.ndarray) if isinstance(x, CensoredResponse) else x for x in inputs)
+        if out is not None:
+            kwargs["out"] = tuple(o.view(np.ndarray) if isinstance(o, CensoredResponse) else o
+                                  for o in out)
+        return getattr(ufunc, method)(*inputs, **kwargs)
+
+    def __reduce__(self):
+        fn, args, state = super().__reduce__()
+        return fn, args, (state, self.censor)
+
+    def __setstate__(self, state):
+        nd_state, censor = state
+        super().__setstate__(nd_state)
+        self.censor = censor
+
+    def __deepcopy__(self, memo):
+        return CensoredResponse(self.view(np.ndarray), None if self.censor is None else self.censor)
+
+
+def as_response(y):
+    """``y`` as a float vector, keeping a :class:`CensoredResponse` (and its censoring)
+    as it is."""
+    return y if isinstance(y, CensoredResponse) else np.asarray(y, dtype=np.float64)
 
 
 class ExtendedFamily(Family):
@@ -161,7 +221,7 @@ class ExtendedFamily(Family):
 
 def find_null_dev(family: ExtendedFamily, y, eta, offset, weights) -> float:
     """mgcv ``find.null.dev``: the deviance of the best constant-mean model."""
-    y = _arr(y)
+    y = as_response(y)
     offset = _arr(offset)
     weights = _arr(weights)
 
@@ -214,7 +274,7 @@ def estimate_theta(theta, family, y, mu, scale=1.0, wt=1.0, tol=1e-7, attachH=Fa
 
     if not family.is_extended:
         raise TypeError("not an extended family")
-    y = _arr(y)
+    y = as_response(y)
     mu = _arr(mu)
     wt = _arr(wt)
 
@@ -257,8 +317,9 @@ def estimate_theta(theta, family, y, mu, scale=1.0, wt=1.0, tol=1e-7, attachH=Fa
         raise ValueError("erroneous call to estimate.theta - no free parameters")
     theta = np.atleast_1d(_arr(theta)).copy()
     n_theta = theta.shape[0]  # all of theta (family.n_theta == 0: theta fixed)
-    if scale < 0:  # append an initial log scale
-        ls0 = np.log(np.var(y, ddof=1) * 0.1) if _r_all_equal(y, mu) else \
+    if scale < 0:  # append an initial log scale (R's all.equal fails on y's censor attribute)
+        same = getattr(y, "censor", None) is None and _r_all_equal(y, mu)
+        ls0 = np.log(np.var(y, ddof=1) * 0.1) if same else \
             np.log(np.mean((y - mu) ** 2 / family.variance(mu)))
         theta = np.concatenate([theta, [ls0]])
     fixed = family.n_theta == 0  # only the log scale is free

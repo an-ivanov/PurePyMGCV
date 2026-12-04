@@ -10,6 +10,7 @@ import numpy as np
 from ._options import get_option
 from ._threads import blas_threads, numba_threads
 from .control import GamControl, gam_control
+from .families.extended import CensoredResponse
 from .families.glm import Family, get_family
 from .fitting.estimate import estimate_gam
 from .fitting.setup import gam_setup
@@ -18,6 +19,11 @@ from .formula.gamformula import interpret_gam
 from .inference.model import GAM
 
 __all__ = ["gam"]
+
+
+def _model_y(y):
+    """The fitted object's response: a censored response keeps its censoring."""
+    return y if isinstance(y, CensoredResponse) else np.asarray(y)
 
 
 def _caller_env(depth: int = 2) -> dict:
@@ -162,7 +168,7 @@ def _gam(formula, family="gaussian", data=None, weights=None, subset=None, na_ac
         aic=obj["aic"], rank=obj["rank"], gcv_ubre=obj["gcv_ubre"], method=obj["method"],
         optimizer=optimizer_used, outer_info=obj.get("outer_info"), mgcv_conv=obj.get("mgcv_conv"),
         iter=obj.get("iter"), converged=obj.get("converged"), weights=obj["weights"],
-        prior_weights=obj["prior_weights"], y=np.asarray(obj["y"]), family=obj["family"],
+        prior_weights=obj["prior_weights"], y=_model_y(obj["y"]), family=obj["family"],
         formula=G.formula, smooth=G.smooth, nsdf=G.nsdf, pterms=G.pterms, assign=G.assign,
         design=G.design, xlevels=G.xlevels, contrasts=G.contrasts, cmX=G.cmX, offset=G.offset,
         model=G.mf, na_action=G.mf.na_action, R=obj.get("R"), F=obj.get("F"), hat=obj.get("hat"),

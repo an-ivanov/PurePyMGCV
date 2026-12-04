@@ -62,6 +62,7 @@ and also accept Python spellings (`'cr'`, `[5, 5]`, `True`). Variables not found
 | `bam(..., discrete = TRUE, nthreads = 8)` | `mg.bam(..., discrete=True, nthreads=8)` |
 | `family = poisson`, `Gamma(link = "log")` | `family=mg.poisson()`, `mg.Gamma(link="log")` |
 | `family = nb()`, `tw()`, `ocat(R = 4)` | `family=mg.nb()`, `mg.tw()`, `mg.ocat(R=4)` |
+| `gam(cbind(y, ylim) ~ s(x), family = cnorm())` | `mg.gam("cbind(y, ylim) ~ s(x)", family=mg.cnorm())` |
 | `gam.control(epsilon = 1e-8)` | `control=mg.gam_control(epsilon=1e-8)` |
 | `summary(b)`, `anova(b1, b2)` | `b.summary()`, `b1.anova(b2)` |
 | `predict(b, nd, type = "terms", se.fit = TRUE)` | `b.predict(nd, type="terms", se_fit=True)` |
@@ -94,11 +95,24 @@ Dotted mgcv names become underscores (`se.fit` -> `se_fit`, `fitted.values` ->
   deliberate difference: with a fixed Tweedie p, mgcv 1.9-5's `bam()` never estimates the
   scale but sets it to (p - a)/(b - p) (it reads p's parameter where the scale estimate
   is); PurePyMGCV estimates it, as mgcv does when p is estimated.
+* Censored response families, in `gam()` and `bam()`: `cnorm` (censored normal: Tobit
+  regression, log-normal AFT models, rounded data), `clog` (censored logistic), `cpois`
+  (censored Poisson) and `bcg` (Box-Cox transformed Gaussian). The response has two
+  columns, e.g. `"cbind(y, ylim) ~ s(x)"`: a second column equal to the first means
+  uncensored, `-Inf` left censored at `y` (`bcg`: 0), `Inf` right censored at `y`, and any
+  other value is the other end of the interval holding the observation. The fitted
+  object's `y` is the first column, with the second as `b.y.censor` (mgcv's
+  `attr(y, "censor")`). Two deliberate differences from mgcv 1.9-5. The AIC is -2 log
+  likelihood: mgcv's `cnorm` and `bcg` AICs leave out the log standard deviation of the
+  uncensored observations, and `clog`'s does not depend on the fitted values, so their
+  `logLik`, `AIC()`, likelihood ratio tests in `anova` and the score `bam()` reports
+  (derived from the AIC) barely reflect the fit. And `bcg(theta=[lambda, sigma])` fixes
+  theta, as documented; mgcv 1.9-5 stores three values and its `gam()` fails.
 * `summary`, `anova`, `predict` (`link`, `response`, `terms`, `iterms`, `lpmatrix`),
   `residuals`, `logLik`/`AIC`/`BIC`, `vcov`, `plot` (1-D, 2-D, random effects).
 * `bam()`: chunked QR fitting with `fREML`, `GCV.Cp`, `REML`, `ML`; AR1 errors (`rho`,
   `AR_start`); `discrete=True` covariate discretization with multithreaded kernels; the
-  extended families above.
+  extended and censored families above.
 
 ## Performance
 
@@ -149,9 +163,8 @@ The chunked path keeps the model matrix blocks when the whole model matrix fits 
 where mgcv forms them again. That is why it uses more memory than R here; `cache_mb=0`
 streams the blocks as mgcv does.
 
-Not yet: the censored families `cnorm`, `cpois`, `clog` and `bcg`, location-scale/general
-families (`gaulss`, `multinom`, `cox.ph`, ...), `ds`/`gp`/`mrf`/`sos`/`so`/`ad`/`t2`
-smooths, linear functionals, NCV, `gamm()`, `jagam()`.
+Not yet: location-scale/general families (`gaulss`, `multinom`, `cox.ph`, ...),
+`ds`/`gp`/`mrf`/`sos`/`so`/`ad`/`t2` smooths, linear functionals, NCV, `gamm()`, `jagam()`.
 
 ## Threads and reproducibility
 

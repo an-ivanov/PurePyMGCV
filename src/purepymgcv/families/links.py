@@ -54,8 +54,13 @@ def _identity():
                 lambda eta: np.ones_like(_arr(eta)), _true, z, z, z)
 
 
+def _log_linkfun(mu):
+    with np.errstate(divide="ignore"):  # log(0) = -Inf, silently as in R
+        return np.log(_arr(mu))
+
+
 def _log():
-    return Link("log", lambda mu: np.log(_arr(mu)),
+    return Link("log", _log_linkfun,
                 lambda eta: np.maximum(np.exp(_arr(eta)), _EPS),
                 lambda eta: np.maximum(np.exp(_arr(eta)), _EPS), _true,
                 lambda mu: -1 / _arr(mu) ** 2, lambda mu: 2 / _arr(mu) ** 3,
