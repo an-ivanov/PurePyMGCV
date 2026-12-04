@@ -47,7 +47,15 @@ def gam_fit3(x, y, sp, Eb, UrS, weights=None, start=None, etastart=None, mustart
              offset=None, U1=None, Mp=-1, family=None, control=None, intercept=True, deriv=2,
              gamma=1.0, scale=1.0, printWarn=True, scoreType="REML", null_coef=None,
              pearson_extra=0.0, dev_extra=0.0, n_true=-1):
-    """Port of mgcv ``gam.fit3`` (exponential families; no NCV)."""
+    """Port of mgcv ``gam.fit3`` (exponential families; no NCV). Extended families are
+    fitted by ``gam.fit4``, as in mgcv."""
+    if family is not None and family.is_extended:
+        from .pirls4 import gam_fit4
+
+        return gam_fit4(x, y, sp, Eb, UrS, weights=weights, start=start, etastart=etastart,
+                        mustart=mustart, offset=offset, U1=U1, Mp=Mp, family=family,
+                        control=control, deriv=deriv, gamma=gamma, scale=scale,
+                        scoreType=scoreType, null_coef=null_coef)
     if control is None:
         from ..control import gam_control
 
@@ -623,7 +631,7 @@ def gam_fit3_post_proc(X, L, lsp0, S, off, obj, gamma, outer_hess=None):
         d[ind] = 0
         d = 1 / np.sqrt(d + 1 / 10)
         Vr = (d[:, None] * vecs.T).T @ (d[:, None] * vecs.T)
-        nth = 0
+        nth = getattr(obj["family"], "n_theta", 0) if obj["family"].is_extended else 0
         drop_scale = obj["scale_estimated"] and obj["method"] not in ("P-REML", "P-ML")
         Vc2 = vb_corr(R, L, lsp0, S, off, dw_drho, None, lsp, Vr, nth, drop_scale)
         Vc2 = scale * Vc2

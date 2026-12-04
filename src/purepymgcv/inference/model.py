@@ -53,6 +53,11 @@ class GAM:
     def residuals(self, type: str = "deviance") -> np.ndarray:
         """mgcv ``residuals.gam``: deviance, pearson, scaled.pearson, working, response."""
         fam = self.family
+        if fam.is_extended and hasattr(fam, "residuals"):  # the family's own residuals
+            res = np.asarray(fam.residuals(self, type), dtype=float)
+            if self.na_action is not None and self.na_action.kind == "exclude":
+                res = self.na_action.pad(res)
+            return res
         y = self.y
         mu = self.fitted_values
         wts = self.prior_weights
@@ -84,6 +89,8 @@ class GAM:
         np_ = len(self.coefficients) + sc_p
         if p > np_:
             p = np_
+        if self.family.is_extended:  # the family's own estimated parameters
+            p += self.family.n_theta
         self.logLik_df = p
         return val
 

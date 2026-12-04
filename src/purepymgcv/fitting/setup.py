@@ -480,7 +480,7 @@ def initial_sp(X, S, off, expensive=False, XX=False):
 
 def initial_spg(x, y, weights, family, S, rank, off, offset=None, L=None, lsp0=None, type_=1,
                 start=None, mustart=None, etastart=None, E=None):
-    """mgcv ``initial.spg`` for exponential families."""
+    """mgcv ``initial.spg`` for exponential and extended families."""
     if len(S) == 0:
         return np.zeros(0)
     ini = family.initialize(y, weights)
@@ -492,7 +492,14 @@ def initial_spg(x, y, weights, family, S, rank, off, offset=None, L=None, lsp0=N
         else:
             mustart = ini.mustart
     weights = ini.weights
-    w = weights * family.mu_eta(family.linkfun(mustart)) ** 2 / family.variance(mustart)
+    if family.is_extended:
+        Ddo = family.Dd(ini.y, mustart, family.get_theta(), weights)
+        mu_eta2 = family.mu_eta(family.linkfun(mustart)) ** 2
+        w = 0.5 * Ddo["Dmu2"] * mu_eta2
+        if np.any(w < 0):
+            w = 0.5 * Ddo["EDmu2"] * mu_eta2
+    else:
+        w = weights * family.mu_eta(family.linkfun(mustart)) ** 2 / family.variance(mustart)
     w = np.sqrt(w)
     if type_ == 1:
         lam = initial_sp(w[:, None] * x, S, off)

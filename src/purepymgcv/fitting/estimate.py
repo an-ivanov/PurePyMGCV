@@ -101,9 +101,12 @@ def _glm_null_deviance(y, offset, family, weights, control):
 
 
 def estimate_gam(G, method, optimizer, control, in_out=None, scale=0.0, gamma=1.0, start=None):
-    """Port of mgcv ``estimate.gam`` (exponential families, no NCV)."""
+    """Port of mgcv ``estimate.gam`` (exponential and extended families, no NCV)."""
     if method in ("QNCV", "NCV"):
         raise NotImplementedError("NCV smoothness selection is not supported yet")
+    extended = G.family.is_extended
+    if extended and method not in ("REML", "ML", "NCV"):
+        method = "REML"
     if optimizer[0] not in ("outer", "efs"):
         raise ValueError("unknown optimizer")
     if optimizer[0] == "efs":
@@ -130,6 +133,8 @@ def estimate_gam(G, method, optimizer, control, in_out=None, scale=0.0, gamma=1.
         criterion = method
         if fam_name in ("binomial", "poisson"):
             scale = 1.0
+        if extended and scale <= 0:
+            scale = 1.0 if family.ext_scale is None else family.ext_scale
     else:
         if scale == 0:
             scale = 1.0 if fam_name in ("binomial", "poisson") else -1.0
@@ -142,6 +147,14 @@ def estimate_gam(G, method, optimizer, control, in_out=None, scale=0.0, gamma=1.
             criterion = method = "ML"
         elif method == "P-REML":
             criterion = method = "REML"
+    if extended and family.preinitialize is not None:  # usually initializes theta (and y)
+        pini = family.preinitialize(G.y)
+        if pini.get("family") is not None:
+            G.family = family = pini["family"]
+        if pini.get("Theta") is not None:
+            family.put_theta(pini["Theta"])
+        if pini.get("y") is not None:
+            G.y = pini["y"]
     if len(G.sp) > 0:
         lsp2 = np.log(initial_spg(G.X, G.y, G.w, family, G.S, G.rank, G.off, offset=G.offset,
                                   L=G.L, lsp0=G.lsp0, E=G.Eb))
@@ -170,6 +183,17 @@ def estimate_gam(G, method, optimizer, control, in_out=None, scale=0.0, gamma=1.
                                 [np.zeros((1, L.shape[1])), np.ones((1, 1))]])
             if G.lsp0 is not None:
                 G.lsp0 = np.concatenate([G.lsp0, [0.0]])
+        nth = 0
+        if extended and family.n_theta > 0:  # family parameters go first in lsp
+            th0 = family.get_theta()
+            nth = th0.shape[0]
+            lsp = np.concatenate([th0, lsp])
+            if G.L is not None and nth > 0:
+                L = G.L
+                G.L = np.block([[np.eye(nth), np.zeros((nth, L.shape[1]))],
+                                [np.zeros((L.shape[0], nth)), L]])
+            if G.lsp0 is not None:
+                G.lsp0 = np.concatenate([th0 * 0, G.lsp0])
         G.null_coef = null_coef
         obj = gam_outer(lsp, null_scale, family, control, method, optimizer, criterion, scale,
                         gamma, G, start=start)
@@ -180,10 +204,25 @@ def estimate_gam(G, method, optimizer, control, in_out=None, scale=0.0, gamma=1.
             if G.L is not None:
                 G.L = G.L[:-1, :-1]
             G.lsp0 = G.lsp0[:-1]
+        if nth > 0:  # drop the theta parameters
+            obj["sp"] = obj["sp"][nth:]
+            if G.L is not None:
+                G.L = G.L[nth:, nth:]
+            if G.lsp0 is not None:
+                G.lsp0 = G.lsp0[nth:]
         obj["method"] = criterion
-    if G.intercept and np.any(G.offset != 0):
+    if not extended and G.intercept and np.any(G.offset != 0):
         obj["null_deviance"] = _glm_null_deviance(obj["y"], G.offset, obj["family"],
                                                   obj["prior_weights"], control)
+    if extended:  # the family may relabel itself and correct the (null) deviance
+        posr = obj["family"].postproc(G.y, obj["prior_weights"], obj["fitted_values"],
+                                      obj["linear_predictors"], G.offset, G.intercept)
+        if posr.get("family") is not None:
+            obj["family"].family = posr["family"]
+        if posr.get("deviance") is not None:
+            obj["deviance"] = posr["deviance"]
+        if posr.get("null_deviance") is not None:
+            obj["null_deviance"] = posr["null_deviance"]
     return obj
 
 

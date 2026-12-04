@@ -55,6 +55,11 @@ class GamSummary:
     cov_scaled: np.ndarray
     cov_unscaled: np.ndarray
 
+    @property
+    def dispersion(self) -> float:
+        """The scale parameter used (R's ``summary.gam(...)$dispersion``, equal to ``scale``)."""
+        return self.scale
+
     def __str__(self):
         out = ["", f"Family: {self.family.family} ", f"Link function: {self.family.link} ", "",
                "Formula:", self.formula]
@@ -236,7 +241,10 @@ def summary_gam(obj, dispersion=None, freq=False, re_test=True) -> GamSummary:
     mean_y = float(np.sum(w * y) / np.sum(w))
     w = np.sqrt(w)
     nobs = obj.n
-    r_sq = 1 - _r_var(w * (y - obj.fitted_values)) * (nobs - 1) / (_r_var(w * (y - mean_y)) * residual_df)
+    if obj.family.is_extended and obj.family.no_r_sq:  # e.g. ziP, ocat
+        r_sq = None
+    else:
+        r_sq = 1 - _r_var(w * (y - obj.fitted_values)) * (nobs - 1) / (_r_var(w * (y - mean_y)) * residual_df)
     dev_expl = (obj.null_deviance - obj.deviance) / obj.null_deviance
     return GamSummary(p_table=p_table, pTerms_table=pTerms_table, s_table=s_table, r_sq=r_sq,
                       dev_expl=dev_expl, scale=dispersion, n=nobs, method=obj.method,

@@ -1,5 +1,5 @@
 """Derivatives of GAM smoothness selection criteria: port of mgcv ``gdi.c``
-(``pls_fit1``, ``gdiPK``, ``ift1``, ``gdi1``, ``get_bSb``, ``pearson2``,
+(``pls_fit1``, ``gdiPK``, ``ift1``, ``ift2``, ``gdi1``, ``gdi2``, ``get_bSb``, ``pearson2``,
 ``get_ddetXWXpS``, ``get_trA2``, ``MLpenalty1``, ``Rinv`` and the
 pivoting/dropping helpers).
 
@@ -19,7 +19,7 @@ from scipy.linalg import solve_triangular
 
 from ..linalg.lapack import R_cond, pqr, qr_qy, qr_R, svd
 
-__all__ = ["pls_fit1", "gdi1"]
+__all__ = ["pls_fit1", "gdi1", "gdi2"]
 
 
 def _fro(X) -> float:
@@ -168,12 +168,15 @@ def pls_fit1(y, X, w, wy, E, Es, rank_tol, use_wy=False):
 # ---------------------------------------------------------------------- gdiPK
 
 
-def _gdiPK(X, E, Es, rS, z, raw, nind, Mp, rank_tol, deriv2, REML):
+def _gdiPK(X, E, Es, rS, z, raw, nind, Mp, rank_tol, deriv2, REML, type1=False):
+    """Port of ``gdiPK``. With ``type1`` (mgcv's type 1), ``z`` holds Wz rather than z and
+    K = XP, so that beta = PK'Wz (avoids |w|^{-1} with zero or tiny weights)."""
     n, q = X.shape
     Enrow = E.shape[0]
     neg_w = nind.size
-    zz = z * raw
-    zz[nind] = -zz[nind]
+    if not type1:
+        zz = z * raw
+        zz[nind] = -zz[nind]
     WX = np.asfortranarray(raw[:, None] * X)
     qrWX, tau, pivot = pqr(WX, overwrite=True)
     rr = min(q, n)
@@ -203,15 +206,18 @@ def _gdiPK(X, E, Es, rS, z, raw, nind, Mp, rank_tol, deriv2, REML):
     if deriv2:
         R1p = R1[:, pivot1]
         dev_hess = R1p.T @ R1p
-    Q = qr_qy(qrR, tau1, np.eye(nr, rank), k=rank)
-    Q1 = np.zeros((n, rank))
-    m = min(rr, n)
-    Q1[:m, :] = Q[:m, :]
-    Q1 = qr_qy(qrWX, tau, Q1, k=rr)
+    Q1 = None
+    if neg_w or not type1:  # type 1 needs Q1 only for the negative weight correction
+        Q = qr_qy(qrR, tau1, np.eye(nr, rank), k=rank)
+        Q1 = np.zeros((n, rank))
+        m = min(rr, n)
+        Q1[:m, :] = Q[:m, :]
+        Q1 = qr_qy(qrWX, tau, Q1, k=rr)
     Rup = np.triu(qrR[:rank, :rank])
     Ri = _rinv(Rup)
     ldetI2D = 0.0
     Vt = None
+    K = None
     if neg_w:
         d, Vt = _neg_svd(Q1[nind, :], rank, neg_w)
         if deriv2:
@@ -225,9 +231,11 @@ def _gdiPK(X, E, Es, rS, z, raw, nind, Mp, rank_tol, deriv2, REML):
         Rh = wk[:, None] * (Vt @ Rup)
         Vt = dinv[:, None] * Vt
         P = Ri @ Vt.T
-        K = Q1 @ Vt.T
+        if not type1:
+            K = Q1 @ Vt.T
     else:
-        K = Q1
+        if not type1:
+            K = Q1
         P = Ri
         Rh = Rup
     ldetXWXS = 0.0
@@ -237,16 +245,22 @@ def _gdiPK(X, E, Es, rS, z, raw, nind, Mp, rank_tol, deriv2, REML):
     E = E[:, pivot1]
     X = np.asfortranarray(X[:, pivot1])
     pm = _PMap(Rup, Vt)
-    Ktz = K.T @ zz
-    Q1tz = Q1.T @ zz
-    Wz = raw * raw * z
-    Wz[nind] = -Wz[nind]
-    XtWz = X.T @ Wz
-    t = Rup.T @ Q1tz - XtWz
-    if np.sum(t * t) > rank_tol * np.sum(XtWz * XtWz):
-        PKtz = pm.P(pm.Pt(XtWz))
+    if type1:  # K = XP (applyP from the right: X R^{-1} V), and beta = P K'Wz
+        K = solve_triangular(Rup, X.T, lower=False, trans="T").T
+        if Vt is not None:
+            K = K @ Vt.T
+        PKtz = pm.P(K.T @ z)
     else:
-        PKtz = pm.P(Ktz)
+        Ktz = K.T @ zz
+        Q1tz = Q1.T @ zz
+        Wz = raw * raw * z
+        Wz[nind] = -Wz[nind]
+        XtWz = X.T @ Wz
+        t = Rup.T @ Q1tz - XtWz
+        if np.sum(t * t) > rank_tol * np.sum(XtWz * XtWz):
+            PKtz = pm.P(pm.Pt(XtWz))
+        else:
+            PKtz = pm.P(Ktz)
     return dict(R=qrR, Rup=Rup, Rh=Rh, nulli=nulli, dev_hess=dev_hess, P=P, K=K, Vt=Vt,
                 PKtz=PKtz, Q1=Q1, pivot1=pivot1, drop=drop, rank=rank, n_drop=n_drop,
                 ldetXWXS=ldetXWXS, X=X, E=E, rS=rS, pm=pm, nr=nr)
@@ -282,36 +296,86 @@ def _ift1(pm: _PMap, X, rS, beta, sp, dwdeta, deriv2):
     return b1, b2, eta1, eta2
 
 
+def _ift2(pm: _PMap, X, rS, beta, sp, n_theta, Det_th, Det2_th, Det3, Det_th2, deriv2):
+    """Port of ``ift2``: derivatives of beta w.r.t. [theta, log sp] for extended families.
+
+    ``Det_th``, ``Det2_th`` are n x n_theta; ``Det_th2`` has one column per theta pair.
+    PP' is (X'WX+S)^{-1}, twice the inverse Hessian, hence the factors 0.5."""
+    M = len(sp)
+    ntot = M + n_theta
+    r = beta.shape[0]
+
+    def Sk(k, v):  # S_k v (multSk)
+        return rS[k] @ (rS[k].T @ v)
+
+    b1 = np.zeros((r, ntot))
+    for i in range(ntot):
+        if i < n_theta:
+            Db = (X.T @ Det_th[:, i]) * -0.5
+        else:
+            Db = Sk(i - n_theta, beta) * -sp[i - n_theta]
+        b1[:, i] = pm.P(pm.Pt(Db))
+    eta1 = X @ b1
+    b2 = eta2 = None
+    if deriv2:
+        pairs = _pairs(ntot)
+        b2 = np.zeros((r, len(pairs)))
+        kk = 0
+        for c, (i, k) in enumerate(pairs):
+            Db = X.T @ (-eta1[:, i] * eta1[:, k] * Det3)
+            if k < n_theta:
+                Db -= X.T @ (Det2_th[:, k] * eta1[:, i])
+            else:
+                Db -= Sk(k - n_theta, b1[:, i]) * (sp[k - n_theta] * 2)
+            if i < n_theta:
+                Db -= X.T @ (Det2_th[:, i] * eta1[:, k])
+            else:
+                Db -= Sk(i - n_theta, b1[:, k]) * (sp[i - n_theta] * 2)
+            if i < n_theta and k < n_theta:
+                Db -= X.T @ Det_th2[:, kk]
+                kk += 1
+            elif i == k:
+                Db -= Sk(i - n_theta, beta) * (sp[i - n_theta] * 2)
+            Db *= 0.5
+            b2[:, c] = pm.P(pm.Pt(Db))
+        eta2 = X @ b2
+    return b1, b2, eta1, eta2
+
+
 # ---------------------------------------------------------------- components
 
 
-def _get_bSb(sp, E, rS, beta, b1, b2, deriv):
+def _get_bSb(sp, E, rS, beta, b1, b2, deriv, M0=0):
+    """beta'S beta and its derivatives (``get_bSb``). b1, b2 hold derivatives w.r.t. M0
+    likelihood parameters (theta, which the penalty does not involve) and then the M log
+    smoothing parameters; the theta derivatives come first in the outputs too."""
     M = len(sp)
+    Mtot = M0 + M
     Sb = E.T @ (E @ beta)
     bSb = float(beta @ Sb)
     if deriv <= 0:
         return bSb, None, None
     Skb = np.zeros((beta.shape[0], M))
-    bSb1 = np.zeros(M)
+    bSb1 = np.zeros(Mtot)
     for i in range(M):
         Skb[:, i] = rS[i] @ ((rS[i].T @ beta) * sp[i])
-        bSb1[i] = float(beta @ Skb[:, i])
-    bSb2 = np.zeros((M, M))
+        bSb1[i + M0] = float(beta @ Skb[:, i])
+    bSb2 = np.zeros((Mtot, Mtot))
     if deriv > 1:
-        pairs = _pairs(M)
         c = 0
-        for m in range(M):
+        for m in range(Mtot):
             Sbm = E.T @ (E @ b1[:, m])
-            for k in range(m, M):
+            for k in range(m, Mtot):
                 v = 2 * float(b2[:, c] @ Sb)
                 v += 2 * float(b1[:, k] @ Sbm)
-                v += 2 * float(b1[:, m] @ Skb[:, k])
-                v += 2 * float(b1[:, k] @ Skb[:, m])
+                if k >= M0:
+                    v += 2 * float(b1[:, m] @ Skb[:, k - M0])
+                if m >= M0:
+                    v += 2 * float(b1[:, k] @ Skb[:, m - M0])
                 if k == m:
                     v += bSb1[k]
                 bSb2[k, m] = bSb2[m, k] = v
                 c += 1
-        _ = pairs
     bSb1 = bSb1 + 2 * (b1.T @ Sb)
     return bSb, bSb1, bSb2
 
@@ -435,15 +499,22 @@ def _get_trA2(P, K, sp, rS, Tk, Tkm, w, deriv):
     return trA, trA1, trA2
 
 
-def _ml_penalty1(Tk, Tkm, nulli, R, Q, nind, sp, rS, rank_tol, deriv, M0=0):
-    """ML version of log|X'WX+S| restricted to the penalty range space (``MLpenalty1``)."""
+def _ml_penalty1(Tk, Tkm, nulli, R, Q, nind, sp, rS, rank_tol, deriv, M0=0, X=None,
+                 type1=False):
+    """ML version of log|X'WX+S| restricted to the penalty range space (``MLpenalty1``).
+
+    With ``type1`` (gdi2's type 1) K is formed as X_U1 P, X_U1 being X without the
+    penalty null space columns. As in mgcv 1.9-5, X_U1 is not given the column pivoting of
+    the QR of R_U1 that P comes from."""
     q = R.shape[0]
     drop = np.flatnonzero(nulli > 0)
     RU1 = np.delete(np.triu(R[:q, :q]), drop, axis=1)
     qM = RU1.shape[1]
     qrU, tauU, pivU = pqr(RU1)
     Ri = _rinv(qrU[:qM, :qM])
-    Qb = qr_qy(qrU, tauU, np.eye(q, qM), k=qM)
+    use_X = type1 and not nind.size
+    Qb = None if use_X else qr_qy(qrU, tauU, np.eye(q, qM), k=qM)
+    XU1 = np.delete(X, drop, axis=1) if type1 else None
     ldetI2D = 0.0
     if nind.size:
         IQrows = Q[nind, :]
@@ -458,10 +529,10 @@ def _ml_penalty1(Tk, Tkm, nulli, R, Q, nind, sp, rS, rank_tol, deriv, M0=0):
         d = np.where(pos, 1.0 / np.sqrt(np.where(pos, d, 1.0)), 0.0)
         Vt = d[:, None] * Vt
         P = Ri @ Vt.T
-        K = Q @ (Qb @ Vt.T)
+        K = XU1 @ P if type1 else Q @ (Qb @ Vt.T)
     else:
         P = Ri
-        K = Q @ Qb
+        K = XU1 @ P if type1 else Q @ Qb
     ldet = 2 * float(np.sum(np.log(np.abs(np.diag(qrU)[:qM])))) + ldetI2D
     rS = [np.delete(r, drop, axis=0)[pivU] for r in rS]
     det1 = det2 = None
@@ -617,3 +688,133 @@ def gdi1(X, E, Es, rS, sp, z, w, wf, alpha, mu, y, p_weights, g1, g2, g3, g4, V0
     return dict(beta=beta, b1=b1_full, w1=w1, D1=D1, D2=D2, P0=P0, P1=P1, P2=P2, trA=trA,
                 trA1=trA1, trA2=trA2, rV=rV, reml_penalty=reml_penalty, bSb=bSb, rank=rank,
                 K=Kout, dVkk=dVkk)
+
+
+# ----------------------------------------------------------------------- gdi2
+
+
+def _theta_cols(a, n, ncol):
+    """An n by ncol view of a deviance derivative array (a vector when ncol == 1)."""
+    if ncol == 0:
+        return np.zeros((n, 0))
+    a = np.asarray(a, dtype=float)
+    return a.reshape(n, ncol) if a.ndim == 1 else a
+
+
+def gdi2(X, E, Es, rS, sp, theta, z, w, wz, wf, Dth, Det, Det2, Dth2, Det_th, Det2_th, Det3,
+         Det_th2, Det4, Det3_th, Det2_th2, rank_tol, deriv, ML, Mp, type_=0):
+    """Port of ``gdi2``: derivatives of the (RE)ML score of an extended family GAM w.r.t.
+    [theta, log sp], at convergence of the Newton P-IRLS of ``gam.fit4``.
+
+    ``Det``... are derivatives of the deviance w.r.t. eta and theta (mgcv's names, see
+    ``dDeta``); theta derivative arrays are n by n_theta (or n by theta pairs). Returns the
+    mgcv output names: beta, b1 (q by ntot), w1, D1, D2, P0, P1, P2, ldet, ldet1, ldet2, rV,
+    rank, K (n by q) and dVkk.
+    """
+    n, q = X.shape
+    M = len(sp)
+    n_theta = len(theta)
+    ntot = M + n_theta
+    npair_th = n_theta * (n_theta + 1) // 2
+    deriv2 = deriv == 2
+    w = np.asarray(w, dtype=float)
+    raw = np.sqrt(np.abs(w))
+    nind = np.flatnonzero(w < 0)
+    type1 = bool(type_ == 1 or np.any(w == 0))  # zero weights need the type 1 method
+    if deriv:
+        Dth = _theta_cols(Dth, n, n_theta)
+        Det_th = _theta_cols(Det_th, n, n_theta)
+        Det2_th = _theta_cols(Det2_th, n, n_theta)
+        if deriv2:
+            Dth2 = _theta_cols(Dth2, n, npair_th)
+            Det_th2 = _theta_cols(Det_th2, n, npair_th)
+            Det3_th = _theta_cols(Det3_th, n, n_theta)
+            Det2_th2 = _theta_cols(Det2_th2, n, npair_th)
+    pk = _gdiPK(np.asarray(X, dtype=float), np.array(E, dtype=float), Es,
+                [np.asarray(r, dtype=float) for r in rS], np.array(wz if type1 else z, dtype=float),
+                raw, nind, Mp, rank_tol, False, 1, type1=type1)
+    rank = pk["rank"]
+    Xp = pk["X"]
+    rSp = pk["rS"]
+    pm = pk["pm"]
+    b1 = b2 = eta1 = eta2 = w1 = w2 = Tk = Tkm = None
+    D1 = np.zeros(ntot)
+    D2 = np.zeros((ntot, ntot))
+    dVkk = np.zeros((M, M))
+    pairs = _pairs(ntot)
+    if deriv:
+        b1, b2, eta1, eta2 = _ift2(pm, Xp, rSp, pk["PKtz"], sp, n_theta, Det_th,
+                                   Det2_th, Det3, Det_th2, deriv2)
+        if M > 0:
+            RB = pk["Rh"] @ b1[:, n_theta:]
+            dVkk = RB.T @ RB
+        for i in range(ntot):  # gradient of the deviance
+            D1[i] = np.sum(eta1[:, i] * Det + Dth[:, i]) if i < n_theta else np.sum(eta1[:, i] * Det)
+        if deriv2:  # and its Hessian
+            kk = 0
+            for c, (i, k) in enumerate(pairs):
+                xx = float(np.sum(Det2 * eta1[:, i] * eta1[:, k] + Det * eta2[:, c]))
+                if k < n_theta:
+                    xx += float(np.sum(Dth2[:, kk]))
+                    kk += 1
+                if i < n_theta:
+                    xx += float(np.sum(Det_th[:, i] * eta1[:, k]))
+                if k < n_theta:
+                    xx += float(np.sum(Det_th[:, k] * eta1[:, i]))
+                D2[i, k] = D2[k, i] = xx
+        # derivatives of the weights w.r.t. [theta, log sp]
+        w1 = np.empty((n, ntot))
+        for i in range(ntot):
+            w1[:, i] = (Det3 * eta1[:, i] + Det2_th[:, i]) * 0.5 if i < n_theta else \
+                Det3 * eta1[:, i] * 0.5
+        if deriv2:
+            w2 = np.empty((n, len(pairs)))
+            kk = 0
+            for c, (i, k) in enumerate(pairs):
+                col = Det4 * eta1[:, i] * eta1[:, k] + Det3 * eta2[:, c]
+                if i < n_theta:
+                    col = col + Det3_th[:, i] * eta1[:, k]
+                if k < n_theta:
+                    col = col + Det3_th[:, k] * eta1[:, i]
+                    if i < n_theta:
+                        col = col + Det2_th2[:, kk]
+                        kk += 1
+                w2[:, c] = col * 0.5
+        if type1:  # unscaled derivatives
+            Tk, Tkm = w1, w2
+        else:  # |w|^{-1} dw/drho
+            wi = 1 / np.abs(w)
+            Tk = wi[:, None] * w1
+            Tkm = wi[:, None] * w2 if deriv2 else None
+    P0, P1, P2 = _get_bSb(sp, pk["E"], rSp, pk["PKtz"], b1, b2, deriv, M0=n_theta)
+    if ML:
+        ldet, ldet1, ldet2 = _ml_penalty1(Tk, Tkm, pk["nulli"], pk["Rup"], pk["Q1"], nind, sp, rSp,
+                                          rank_tol, deriv, M0=n_theta, X=Xp, type1=type1)
+    else:
+        ldet = pk["ldetXWXS"]
+        ldet1, ldet2 = _get_ddetXWXpS(pk["P"], pk["K"], sp, rSp, Tk, Tkm, deriv, M0=n_theta)
+    if deriv and ldet1 is None:
+        ldet1 = np.zeros(ntot)
+    if deriv2 and ldet2 is None:
+        ldet2 = np.zeros((ntot, ntot))
+    keep = np.setdiff1d(np.arange(q), pk["drop"]) if pk["n_drop"] else np.arange(q)
+    full_idx = keep[pk["pivot1"][:rank]]
+    b1_full = None
+    if deriv:
+        b1_full = np.zeros((q, ntot))
+        b1_full[full_idx, :] = b1
+    beta = np.zeros(q)
+    beta[full_idx] = pk["PKtz"]
+    # rV and K from sqrt(E(W))X augmented by E (for edf and posterior covariance)
+    WX2 = np.vstack([np.sqrt(wf)[:, None] * Xp, pk["E"]])
+    qr2, tau2, piv2 = pqr(WX2)
+    Pt = _rinv(qr2[:rank, :rank])
+    Q = qr_qy(qr2, tau2, np.eye(WX2.shape[0], rank), k=rank)
+    Pu = np.empty_like(Pt)
+    Pu[piv2, :] = Pt
+    rV = np.zeros((q, q))
+    rV[full_idx, :rank] = Pu
+    Kout = np.zeros((n, q))
+    Kout[:, :rank] = Q[:n, :]
+    return dict(beta=beta, b1=b1_full, w1=w1, D1=D1, D2=D2, P0=P0, P1=P1, P2=P2, ldet=ldet,
+                ldet1=ldet1, ldet2=ldet2, rV=rV, rank=rank, K=Kout, dVkk=dVkk)

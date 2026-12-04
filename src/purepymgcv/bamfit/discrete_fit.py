@@ -589,8 +589,6 @@ def bam_discrete(gp, formula, family, data, weights, subset, na_action, offset, 
     from ..inference.model import GAM
     from .driver import _ar_resid, _frame_columns
 
-    if family.is_extended:
-        raise NotImplementedError("extended families are not supported by bam(discrete=TRUE) yet")
     nthreads = int(np.atleast_1d(nthreads)[0]) if nthreads is not None else 1
     if not np.isfinite(nthreads) or nthreads < 1:
         nthreads = 1

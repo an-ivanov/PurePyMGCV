@@ -175,6 +175,7 @@ def _predict_gam(obj, newdata, type, se_fit, terms, exclude, block_size, na_acti
     coef = obj.coefficients
     assign = obj.assign
     offs_all = formula_offset(pterms, mf, np_)
+    fit1 = se1 = None  # response predictions that a family returns as a matrix (ocat)
     start = 0
     while start < np_:
         stop = min(start + block_size, np_)
@@ -243,13 +244,36 @@ def _predict_gam(obj, newdata, type, se_fit, terms, exclude, block_size, na_acti
                     ul[rows] = fit[rows] + z_alpha * se0
             if type == "response":
                 fam = obj.family
-                if se_fit:
-                    se[rows] = se[rows] * np.abs(fam.mu_eta(fit[rows]))
-                if get_ci:
-                    ll[rows] = fam.linkinv(ll[rows])
-                    ul[rows] = fam.linkinv(ul[rows])
-                fit[rows] = fam.linkinv(fit[rows])
+                fpred = getattr(fam, "predict_response", None) if fam.is_extended else None
+                if fpred is None:
+                    if se_fit:
+                        se[rows] = se[rows] * np.abs(fam.mu_eta(fit[rows]))
+                    if get_ci:
+                        ll[rows] = fam.linkinv(ll[rows])
+                        ul[rows] = fam.linkinv(ul[rows])
+                    fit[rows] = fam.linkinv(fit[rows])
+                else:  # the family's own response prediction
+                    f0, s0 = fpred(se_fit or get_ci, X=X, beta=coef, off=offs, Vb=Vp)
+                    if fit1 is None and np.ndim(f0) == 2:
+                        fit1 = np.zeros((np_, f0.shape[1]))
+                        if se_fit:
+                            se1 = np.zeros_like(fit1)
+                    if fit1 is None:
+                        fit[rows] = f0
+                        if se_fit:
+                            se[rows] = s0
+                        if get_ci:
+                            ll[rows] = fit[rows] - z_alpha * s0
+                            ul[rows] = fit[rows] + z_alpha * s0
+                    else:
+                        fit1[rows] = f0
+                        if se_fit:
+                            se1[rows] = s0
         start = stop
+    if type == "response" and fit1 is not None:
+        fit = fit1
+        if se_fit:
+            se = se1
     na = mf.na_action if newdata is not None else obj.na_action
     pad = (lambda a: na.pad(a)) if (na is not None and na.kind == "exclude") else (lambda a: a)
     if type == "lpmatrix":

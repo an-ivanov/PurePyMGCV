@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import inspect
 
 import numpy as np
@@ -104,6 +105,8 @@ def _gam(formula, family="gaussian", data=None, weights=None, subset=None, na_ac
         if mf.n < 2:
             raise ValueError("Not enough (non-NA) data to do anything meaningful")
         family = get_family(family)
+        if family.is_extended:  # fitting updates theta in place: work on a copy
+            family = copy.deepcopy(family)
         am = family.family == "gaussian" and family.link == "identity"
         if drop_intercept is None:
             drop_intercept = False

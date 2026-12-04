@@ -61,6 +61,7 @@ and also accept Python spellings (`'cr'`, `[5, 5]`, `True`). Variables not found
 | `gam(y ~ s(x), data = d, method = "REML")` | `mg.gam("y ~ s(x)", data=d, method="REML")` |
 | `bam(..., discrete = TRUE, nthreads = 8)` | `mg.bam(..., discrete=True, nthreads=8)` |
 | `family = poisson`, `Gamma(link = "log")` | `family=mg.poisson()`, `mg.Gamma(link="log")` |
+| `family = nb()`, `tw()`, `ocat(R = 4)` | `family=mg.nb()`, `mg.tw()`, `mg.ocat(R=4)` |
 | `gam.control(epsilon = 1e-8)` | `control=mg.gam_control(epsilon=1e-8)` |
 | `summary(b)`, `anova(b1, b2)` | `b.summary()`, `b1.anova(b2)` |
 | `predict(b, nd, type = "terms", se.fit = TRUE)` | `b.predict(nd, type="terms", se_fit=True)` |
@@ -81,6 +82,14 @@ Dotted mgcv names become underscores (`se.fit` -> `se_fit`, `fitted.values` ->
   and factor `by` variables, identifiability side conditions (`gam.side`).
 * Families: gaussian, binomial, poisson, Gamma, inverse.gaussian, quasi, quasibinomial,
   quasipoisson (all R links).
+* Extended families in `gam()`, fitted by Newton P-IRLS (`gam.fit4`, `gdi2`) with their
+  parameters estimated along with the smoothing parameters by `REML` or `ML`: `nb`
+  (negative binomial), `tw` (Tweedie, with p estimated), `betar` (beta regression), `scat`
+  (scaled t), `ziP` (zero inflated Poisson) and `ocat` (ordered categorical). Their own
+  response predictions (class probabilities for `ocat`), residuals and saturated
+  likelihoods are ported too. Fixed or starting values are given as in mgcv, e.g.
+  `mg.nb(theta=3)` or `mg.tw(theta=-1.5)`; the fitted values are in `b.family.get_theta()`
+  (`get_theta(trans=True)` on the original scale).
 * `summary`, `anova`, `predict` (`link`, `response`, `terms`, `iterms`, `lpmatrix`),
   `residuals`, `logLik`/`AIC`/`BIC`, `vcov`, `plot` (1-D, 2-D, random effects).
 * `bam()`: chunked QR fitting with `fREML`, `GCV.Cp`, `REML`, `ML`; AR1 errors (`rho`,
@@ -135,9 +144,10 @@ The chunked path keeps the model matrix blocks when the whole model matrix fits 
 where mgcv forms them again. That is why it uses more memory than R here; `cache_mb=0`
 streams the blocks as mgcv does.
 
-Not yet: extended families (`nb`, `tw`, `betar`, `ziP`, ...), location-scale/general
-families (`gaulss`, `multinom`, `cox.ph`, ...), `ds`/`gp`/`mrf`/`sos`/`so`/`ad`/`t2`
-smooths, linear functionals, NCV, `gamm()`, `jagam()`.
+Not yet: extended families in `bam()` (it raises `NotImplementedError` for them; use `gam()`),
+the censored families `cnorm`, `cpois`, `clog` and `bcg`, location-scale/general families
+(`gaulss`, `multinom`, `cox.ph`, ...), `ds`/`gp`/`mrf`/`sos`/`so`/`ad`/`t2` smooths, linear
+functionals, NCV, `gamm()`, `jagam()`.
 
 ## Threads and reproducibility
 

@@ -683,6 +683,9 @@ def _bam(formula, family="gaussian", data=None, weights=None, subset=None, na_ac
     if discrete is None:
         discrete = get_option("bam_discrete", False)
     family = get_family(family)
+    if family.is_extended:  # mgcv's bam() fits them (bgam.fit/bgam.fitd efam branches): not ported yet
+        raise NotImplementedError(f"bam() does not support extended families ({family.family}) yet; "
+                                  "use gam()")
     am = family.family == "gaussian" and family.link == "identity"
     if scale == 0:
         scale = 1.0 if family.family in ("poisson", "binomial") else -1.0

@@ -1,5 +1,6 @@
 """Response distributions (families) and link functions."""
 
+from .extended import ExtendedFamily, betar, nb, ocat, scat, tw, ziP
 from .glm import (
     Family,
     Gamma,
@@ -14,5 +15,5 @@ from .glm import (
 )
 from .links import Link, make_link
 
-__all__ = ["Family", "Gamma", "Link", "binomial", "gaussian", "get_family", "inverse_gaussian",
-           "make_link", "poisson", "quasi", "quasibinomial", "quasipoisson"]
+__all__ = ["ExtendedFamily", "Family", "betar", "scat", "Gamma", "Link", "binomial", "gaussian", "get_family",
+           "inverse_gaussian", "make_link", "nb", "ocat", "poisson", "quasi", "quasibinomial", "quasipoisson", "tw", "ziP"]
